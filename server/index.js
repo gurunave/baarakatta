@@ -284,6 +284,10 @@ export function createServer() {
   const app = express();
   app.disable('x-powered-by');
   app.get('/health', (_req, res) => res.json({ ok: true, rooms: rooms.size }));
+  // The self-hosted client always talks to this server's own WebSocket.
+  app.get('/config.js', (_req, res) => {
+    res.type('application/javascript').send("window.BK_CONFIG = { backend: 'ws' };\n");
+  });
   app.use('/shared', express.static(path.join(ROOT, 'shared'), { maxAge: 0 }));
   app.use(express.static(path.join(ROOT, 'public'), { maxAge: 0 }));
 

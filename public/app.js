@@ -118,6 +118,100 @@ class LocalTransport {
   close() {}
 }
 
+// Talks to the Supabase Edge Function and watches the room row over Realtime.
+class SupabaseTransport {
+  constructor(onMessage, cfg) {
+    this.onMessage = onMessage;
+    this.cfg = cfg;
+    this.closed = false;
+    this.channel = null;
+    this.code = null;
+    this.playerId = null;
+    this.busy = Promise.resolve();
+    this.ready = import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm')
+      .then(({ createClient }) => {
+        this.sb = createClient(cfg.supabaseUrl, cfg.supabaseKey, { realtime: { params: { eventsPerSecond: 20 } } });
+      })
+      .catch(() => { toast('Could not load the multiplayer library', true); });
+    if (app.token) this.send({ t: 'hello' });
+    this.heartbeat = setInterval(() => { if (this.code) this.send({ t: 'ping' }); }, 15000);
+  }
+  send(msg) {
+    // Requests are serialised so a fast double-tap cannot race the server.
+    this.busy = this.busy.then(() => this.request(msg)).catch(() => {});
+    return this.busy;
+  }
+  async request(msg) {
+    await this.ready;
+    if (this.closed) return;
+    const silent = msg.t === 'ping';
+    let res;
+    try {
+      const r = await fetch(this.cfg.functionUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: this.cfg.supabaseKey, Authorization: `Bearer ${this.cfg.supabaseKey}` },
+        body: JSON.stringify({ ...msg, token: app.token }),
+      });
+      res = await r.json();
+    } catch {
+      if (!silent) toast('Network error, please try again', true);
+      setConnected(false);
+      return;
+    }
+    setConnected(true);
+    this.handle(res, msg);
+  }
+  handle(res, msg) {
+    if (res.error) { this.onMessage({ t: 'error', message: res.error }); if (msg.t !== 'ping') this.refresh(); return; }
+    if (res.left) { this.unsubscribe(); this.onMessage({ t: 'left' }); return; }
+    if ('token' in res) {
+      this.playerId = res.playerId || null;
+      this.onMessage({ t: 'welcome', token: res.token, playerId: res.playerId, code: res.code });
+      if (!res.token) return;
+    }
+    if (res.room) {
+      if (res.room.code !== this.code) this.subscribe(res.room.code);
+      this.onMessage({ t: 'room', room: res.room, you: this.playerId });
+    }
+    if (res.game) this.onMessage({ t: 'state', game: res.game });
+  }
+  refresh() { this.send({ t: 'get' }); }
+  subscribe(code) {
+    this.unsubscribe();
+    this.code = code;
+    if (!this.sb) return;
+    this.channel = this.sb.channel('room:' + code)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms', filter: 'code=eq.' + code }, (payload) => {
+        if (payload.eventType === 'DELETE') { this.unsubscribe(); this.onMessage({ t: 'left' }); return; }
+        this.onRow(payload.new);
+      })
+      .subscribe((status) => {
+        setConnected(status === 'SUBSCRIBED');
+        if (status === 'SUBSCRIBED') this.refresh();
+      });
+  }
+  onRow(row) {
+    const t = Date.now();
+    const room = {
+      code: row.code, status: row.status, options: row.options, hostId: row.host_id,
+      players: (row.players || []).map((p) => ({ id: p.id, name: p.name, seat: p.seat, connected: t - p.last_seen < 40000 })),
+    };
+    if (!room.players.some((p) => p.id === this.playerId)) return; // we are no longer in this room
+    this.onMessage({ t: 'room', room, you: this.playerId });
+    if (row.state) this.onMessage({ t: 'state', game: row.state });
+  }
+  unsubscribe() {
+    if (this.channel && this.sb) this.sb.removeChannel(this.channel);
+    this.channel = null;
+    this.code = null;
+  }
+  close() {
+    this.closed = true;
+    clearInterval(this.heartbeat);
+    this.unsubscribe();
+  }
+}
+
 function setConnected(on) {
   app.connected = on;
   const el = $('conn');
@@ -125,11 +219,15 @@ function setConnected(on) {
   el.title = on ? 'Connected' : 'Reconnecting…';
 }
 
+const CONFIG = window.BK_CONFIG || { backend: 'ws' };
+
 function ensureOnline() {
   if (app.transport && !app.local) return app.transport;
   if (app.transport) app.transport.close();
   app.local = false;
-  app.transport = new OnlineTransport(onMessage);
+  app.transport = CONFIG.backend === 'supabase'
+    ? new SupabaseTransport(onMessage, CONFIG)
+    : new OnlineTransport(onMessage);
   return app.transport;
 }
 
@@ -732,9 +830,11 @@ function render() {
     $('nameInput').focus();
   }
   // Keep-alive so mobile browsers do not drop the socket while backgrounded.
-  setInterval(() => { if (app.transport && !app.local) app.transport.send({ t: 'ping' }); }, 30000);
+  setInterval(() => { if (app.transport instanceof OnlineTransport) app.transport.send({ t: 'ping' }); }, 30000);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && app.transport && !app.local) app.transport.send({ t: 'ping' });
+    if (document.visibilityState !== 'visible' || !app.transport || app.local) return;
+    if (app.transport instanceof SupabaseTransport) app.transport.refresh();
+    else app.transport.send({ t: 'ping' });
   });
 })();
 

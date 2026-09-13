@@ -77,9 +77,42 @@ dropped after two hours.
 
 ## Deploying
 
-The server needs a host that keeps a Node process and WebSocket connections
-alive: Render, Railway, Fly.io, a VPS, or any Docker host. Static-only hosts
-such as Netlify or GitHub Pages cannot run the multiplayer server on their own.
+There are two ways to run the multiplayer backend. The web client is the same
+in both cases; `public/config.js` says which one it talks to.
+
+### Option A: static site + Supabase (what is deployed today)
+
+The live game runs at **https://baarakatta.netlify.app** with the backend on
+Supabase (project `baarakatta`, region ap-south-1):
+
+- `supabase/functions/game/index.ts` is an Edge Function that owns every
+  action (create, join, start, throw, move, rematch, leave). It imports the
+  same `shared/` rules module, so the browser can never cheat.
+- `public.rooms` holds one row per room (players, options, game state) and is
+  published over Supabase Realtime; clients subscribe to their room's row.
+  `public.players` maps reconnect tokens to rooms and is never readable from
+  the browser.
+- The client sends a heartbeat every 15 seconds; a player unseen for 45 seconds
+  has their turn skipped the next time anyone in the room acts.
+
+To redeploy the function after changing the rules, upload `index.ts` together
+with copies of `shared/board.js` and `shared/rules.js` under `shared/` (the
+Supabase CLI: `supabase functions deploy game`). To redeploy the site:
+
+```bash
+npm run build:static     # assembles public/ + shared/ into dist/
+netlify deploy --prod    # or let Netlify build from the repo (netlify.toml)
+```
+
+`public/config.js` contains the Supabase project URL and its anon key. The
+anon key is a public identifier by design; row level security is what protects
+the data.
+
+### Option B: the Node server
+
+`server/index.js` serves the client and runs the rooms over WebSockets. It
+needs a host that keeps a Node process alive: Render, Railway, Fly.io, a VPS,
+or any Docker host. It overrides `config.js` so the client uses its socket.
 
 ```bash
 docker build -t baarakatta .
@@ -87,15 +120,4 @@ docker run -p 3000:3000 baarakatta
 ```
 
 Environment variables: `PORT` (default 3000), `AWAY_SKIP_MS`, `ROOM_TTL_MS`.
-
-Put it behind HTTPS in production; browsers require `wss://` for WebSockets on
-secure pages, and the PWA install prompt only appears on HTTPS.
-
-### Using Supabase instead
-
-The game logic does not depend on the transport. A Supabase-backed variant
-would store rooms and game state in Postgres, enforce the rules in an Edge
-Function or a Postgres RPC (so clients cannot cheat), and push updates with
-Supabase Realtime; the client would then be static and could live on Netlify.
-It is more moving parts and every throw becomes a database round trip, which
-is why this first version ships with the small self-contained Node server.
+Put it behind HTTPS in production; browsers require `wss://` on secure pages.
