@@ -1,0 +1,15 @@
+{
+  "name": "Baarakatta",
+  "short_name": "Baarakatta",
+  "description": "The 7x7 cowrie-shell race game. Play online with friends.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1b1614",
+  "theme_color": "#1b1614",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
