@@ -87,13 +87,16 @@ export function homeCell(seat) {
   return ROUTES[seat][0];
 }
 
-// Safe ("crossed") cells: the four outer-edge midpoints, the four middle-ring
-// midpoints and the centre. Pieces on safe cells cannot be captured.
+// Safe ("crossed") cells, 13 in all (columns A-G, rows 1-7):
+//   A4, D1, D7, G4        the four outer-edge midpoints (the home squares)
+//   B2, B6, F2, F6        the four corners of the middle ring
+//   D4 + C4, E4, D3, D5   the centre and the four inner-ring midpoints
+// Pieces on safe cells cannot be captured.
 const SAFE = new Set([
-  ...[0, 1, 2, 3].map((s) => cellKey(...cellOf(s, 0))),
-  ...[0, 1, 2, 3].map((s) => cellKey(...cellOf(s, MIDDLE_ENTRY))),
-  cellKey(...CENTRE),
-]);
+  [0, 3], [3, 0], [3, 6], [6, 3],
+  [1, 1], [1, 5], [5, 1], [5, 5],
+  [3, 3], [2, 3], [4, 3], [3, 2], [3, 4],
+].map(([r, c]) => cellKey(r, c)));
 
 export function isSafe(r, c) {
   return SAFE.has(cellKey(r, c));

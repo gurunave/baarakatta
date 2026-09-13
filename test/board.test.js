@@ -47,12 +47,18 @@ test('each ring lap visits every ring cell exactly once', () => {
   assert.equal(inner.size, 8);
 });
 
-test('there are exactly nine safe cells', () => {
+test('there are exactly thirteen safe cells in the traditional layout', () => {
   let n = 0;
   for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) if (isSafe(r, c)) n++;
-  assert.equal(n, 9);
-  assert.ok(isSafe(6, 3) && isSafe(5, 3) && isSafe(3, 3) && isSafe(3, 0));
-  assert.ok(!isSafe(4, 3) && !isSafe(6, 4));
+  assert.equal(n, 13);
+  // A4 D1 D7 G4 (outer midpoints)
+  assert.ok(isSafe(3, 0) && isSafe(0, 3) && isSafe(6, 3) && isSafe(3, 6));
+  // B2 B6 F2 F6 (middle-ring corners)
+  assert.ok(isSafe(1, 1) && isSafe(5, 1) && isSafe(1, 5) && isSafe(5, 5));
+  // C4 D3 D4 D5 E4 (centre plus)
+  assert.ok(isSafe(3, 3) && isSafe(2, 3) && isSafe(4, 3) && isSafe(3, 2) && isSafe(3, 4));
+  // middle-ring midpoints and outer corners are open
+  assert.ok(!isSafe(5, 3) && !isSafe(3, 5) && !isSafe(6, 6) && !isSafe(6, 4));
 });
 
 test('ringOf classifies indices', () => {

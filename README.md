@@ -29,7 +29,7 @@ join with the code on the other, and press **Start**.
   be given to a different piece.
 - **Capture.** Landing exactly on an opponent's piece on an ordinary square
   sends it home. A capture earns an extra throw.
-- **Safe squares.** The nine crossed squares are safe; pieces may share them.
+- **Safe squares.** The thirteen crossed squares are safe; pieces may share them.
 - **Getting inside.** A player must capture at least one piece before any of
   their pieces may leave the outer ring.
 - **Winning.** The centre needs an exact throw. First player to bring every
