@@ -38,6 +38,12 @@ join with the code on the other, and press **Start**.
 The last three rules and the number of pieces are room options chosen by the
 host, so house rules are easy to accommodate.
 
+## Native app
+
+`app/` holds a Flutter app for Android, Windows, Linux, the web, iOS and macOS.
+It uses the same backend, and adds voice chat, sounds and a larger, simpler
+screen. See [app/README.md](app/README.md).
+
 ## Project layout
 
 ```
@@ -45,6 +51,7 @@ shared/board.js   board geometry: routes for the four seats, safe squares
 shared/rules.js   game state and rules (pure functions, no I/O)
 server/index.js   Express static server + WebSocket rooms (authoritative)
 public/           the web client (vanilla JS, SVG board, PWA manifest)
+app/              the Flutter app (Android, Windows, Linux, web, iOS, macOS)
 test/             node:test suites
 ```
 

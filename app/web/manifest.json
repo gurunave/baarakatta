@@ -1,0 +1,35 @@
+{
+    "name": "Baarakatta",
+    "short_name": "Baarakatta",
+    "start_url": ".",
+    "display": "standalone",
+    "background_color": "#1B1614",
+    "theme_color": "#1B1614",
+    "description": "Baarakatta — the 7x7 cowrie-shell race game",
+    "orientation": "portrait-primary",
+    "prefer_related_applications": false,
+    "icons": [
+        {
+            "src": "icons/Icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "icons/Icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}
