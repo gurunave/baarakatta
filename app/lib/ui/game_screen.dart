@@ -53,7 +53,7 @@ class GameScreen extends StatelessWidget {
               // Phone: players, the board as large as fits, then the controls.
               final boardSide = math.min(box.maxWidth - 16, math.max(220.0, box.maxHeight * .5));
               return SingleChildScrollView(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 8 + hostBadgeInset),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

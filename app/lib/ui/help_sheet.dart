@@ -16,7 +16,7 @@ void showHelp(BuildContext context) {
       maxChildSize: .95,
       builder: (context, scroll) => ListView(
         controller: scroll,
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24 + hostBadgeInset),
         children: [
           Text(tr('howToPlay'), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
           const SizedBox(height: 12),

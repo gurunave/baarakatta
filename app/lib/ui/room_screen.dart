@@ -21,7 +21,7 @@ class RoomScreen extends StatelessWidget {
     final enough = r.players.length >= 2;
     final seats = seatsFor(r.players.length < 2 ? 2 : r.players.length);
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16 + hostBadgeInset),
       children: [
         Center(
           child: ConstrainedBox(

@@ -75,7 +75,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
     builder: (context) => StatefulBuilder(
       builder: (context, setSheet) => SafeArea(
         child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+          padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + hostBadgeInset + MediaQuery.viewInsetsOf(context).bottom),
           child: builder(context, setSheet),
         ),
       ),
@@ -260,7 +260,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
   Widget build(BuildContext context) {
     final busy = c.busy;
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16 + hostBadgeInset),
       children: [
         Center(
           child: ConstrainedBox(

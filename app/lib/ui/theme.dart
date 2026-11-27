@@ -1,4 +1,10 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
+
+/// Space kept clear at the bottom of the screen on the web. The free Netlify
+/// plan draws a "Powered by Netlify" badge in the bottom corner, and without
+/// this it sits on top of the main button of a sheet.
+const double hostBadgeInset = kIsWeb ? 76 : 0;
 
 // The palette of the web client, so both look like the same game.
 class Bk {

@@ -63,7 +63,7 @@ void showSettings(BuildContext context, GameController c) {
       listenable: c,
       builder: (context, _) => SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20 + hostBadgeInset),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
