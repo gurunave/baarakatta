@@ -10,6 +10,9 @@ import 'board.dart';
 
 const int shellCount = 6;
 
+/// How long after a move its player may still take it back.
+const int undoWindowMs = 10000;
+
 class GameError implements Exception {
   final String message;
   GameError(this.message);
@@ -185,6 +188,17 @@ class LogEntry {
   const LogEntry(this.seat, this.text, this.turnNo);
 }
 
+/// The last move, while it can still be taken back.
+class UndoInfo {
+  final int seat;
+  final int at; // milliseconds since the epoch
+
+  /// The position before the move. Only present in pass-and-play, where this
+  /// device runs the rules; online the server keeps it.
+  final Map<String, Object?>? prev;
+  const UndoInfo({required this.seat, required this.at, this.prev});
+}
+
 class GameState {
   GameOptions options;
   List<int> seats;
@@ -201,6 +215,8 @@ class GameState {
   int turnNo;
   int throwNo;
   int moveNo;
+  UndoInfo? undo;
+  int undoNo;
   List<LogEntry> log;
 
   GameState({
@@ -219,6 +235,8 @@ class GameState {
     this.turnNo = 1,
     this.throwNo = 0,
     this.moveNo = 0,
+    this.undo,
+    this.undoNo = 0,
     List<LogEntry>? log,
   }) : pending = pending ?? [],
        log = log ?? [];
@@ -231,6 +249,7 @@ class GameState {
     final lt = obj(j['lastThrow']);
     final lm = obj(j['lastMove']);
     final w = obj(j['winner']);
+    final u = obj(j['undo']);
     return GameState(
       options: GameOptions.fromJson(obj(j['options'])),
       seats: [for (final s in j['seats'] as List) (s as num).toInt()],
@@ -247,6 +266,8 @@ class GameState {
       turnNo: (j['turnNo'] as num?)?.toInt() ?? 1,
       throwNo: (j['throwNo'] as num?)?.toInt() ?? 0,
       moveNo: (j['moveNo'] as num?)?.toInt() ?? 0,
+      undo: u == null ? null : UndoInfo(seat: (u['seat'] as num).toInt(), at: (u['at'] as num?)?.toInt() ?? 0),
+      undoNo: (j['undoNo'] as num?)?.toInt() ?? 0,
       log: [
         for (final e in (j['log'] as List? ?? const []))
           LogEntry(((e as Map)['seat'] as num?)?.toInt(), '${e['text']}', (e['turnNo'] as num?)?.toInt() ?? 0),
@@ -415,6 +436,7 @@ void doThrow(GameState state, int seat, List<int> shells) {
   if (shells.length != shellCount) throw GameError('Bad throw');
   final value = throwValue(shells);
   final bonus = isBonusThrow(shells);
+  state.undo = null; // a new throw settles the move before it
   state.throwNo += 1;
   state.lastThrow = ThrowInfo(
     seat: seat,
@@ -438,7 +460,7 @@ Move? findMove(GameState state, int seat, int pieceId, int value) {
   return null;
 }
 
-void applyMove(GameState state, int seat, int pieceId, int value) {
+void applyMove(GameState state, int seat, int pieceId, int value, {int? now}) {
   if (state.phase == 'over') throw GameError('The game is over');
   if (state.turn != seat) throw GameError('Not your turn');
   if (state.phase != 'move') throw GameError('Throw the shells first');
@@ -446,6 +468,13 @@ void applyMove(GameState state, int seat, int pieceId, int value) {
   if (vi < 0) throw GameError('That throw is not available');
   final move = findMove(state, seat, pieceId, value);
   if (move == null) throw GameError('That piece cannot move $value');
+
+  // A plain move can be taken back for a short while. A capture, or a piece
+  // reaching the centre, cannot: other players have already seen and felt it.
+  final undoable = move.captures.isEmpty && move.to != finalIndex;
+  state.undo = undoable
+      ? UndoInfo(seat: seat, at: now ?? DateTime.now().millisecondsSinceEpoch, prev: _snapshot(state))
+      : null;
 
   state.pending.removeAt(vi);
   for (final o in move.captures) {
@@ -489,9 +518,57 @@ void applyMove(GameState state, int seat, int pieceId, int value) {
   _settle(state);
 }
 
+// Everything a move can change, copied so the move can be taken back.
+Map<String, Object?> _snapshot(GameState state) => {
+  'pieces': {
+    for (final e in state.pieces.entries) e.key: [...e.value],
+  },
+  'captures': {...state.captures},
+  'turn': state.turn,
+  'phase': state.phase,
+  'pending': [...state.pending],
+  'extraThrows': state.extraThrows,
+  'turnNo': state.turnNo,
+  'moveNo': state.moveNo,
+  'lastMove': state.lastMove,
+  'log': [...state.log],
+};
+
+bool canUndo(GameState state, int seat, {int? now}) {
+  final u = state.undo;
+  if (u == null || state.phase == 'over' || u.seat != seat) return false;
+  return (now ?? DateTime.now().millisecondsSinceEpoch) - u.at <= undoWindowMs;
+}
+
+/// Takes back the last move: the piece returns and its player chooses again
+/// with the same throw.
+void undoMove(GameState state, int seat, {int? now}) {
+  final u = state.undo;
+  final prev = u?.prev;
+  if (u == null || prev == null || state.phase == 'over') throw GameError('There is no move to take back');
+  if (u.seat != seat) throw GameError('Only the player who moved can take it back');
+  if ((now ?? DateTime.now().millisecondsSinceEpoch) - u.at > undoWindowMs) {
+    throw GameError('It is too late to take that move back');
+  }
+  state.pieces = prev['pieces'] as Map<int, List<int>>;
+  state.captures = prev['captures'] as Map<int, int>;
+  state.turn = prev['turn'] as int;
+  state.phase = prev['phase'] as String;
+  state.pending = prev['pending'] as List<int>;
+  state.extraThrows = prev['extraThrows'] as int;
+  state.turnNo = prev['turnNo'] as int;
+  state.moveNo = prev['moveNo'] as int;
+  state.lastMove = prev['lastMove'] as MoveInfo?;
+  state.log = prev['log'] as List<LogEntry>;
+  state.undo = null;
+  state.undoNo += 1;
+  _log(state, seat, 'took back the move');
+}
+
 /// Used when the player to move has gone away.
 void skipTurn(GameState state) {
   if (state.phase == 'over') return;
+  state.undo = null;
   _log(state, state.turn, 'was away — turn skipped');
   _advanceTurn(state);
 }

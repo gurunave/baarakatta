@@ -8,7 +8,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import {
-  createGame, doThrow, applyMove, skipTurn, seatsFor, normalizeOptions, randomShells, GameError,
+  createGame, doThrow, applyMove, undoMove, skipTurn, seatsFor, normalizeOptions, randomShells, GameError,
 } from './shared/rules.js';
 
 const AWAY_MS = 40_000;        // no heartbeat for this long = shown as away
@@ -192,6 +192,11 @@ const handlers: Record<string, (ctx: Ctx) => Record<string, unknown> | void> = {
     afterGame(room);
   },
 
+  undo({ room, me }) {
+    if (!room.state) throw new GameError('No game in progress');
+    undoMove(room.state, me.seat);
+  },
+
   rematch({ room, me }) {
     if (!room.state) throw new GameError('No game to replay');
     if (room.host_id !== me.id) throw new GameError('Only the host can start a rematch');
@@ -212,6 +217,7 @@ const handlers: Record<string, (ctx: Ctx) => Record<string, unknown> | void> = {
     room.players = room.players.filter((p) => p.id !== me.id);
     if (room.host_id === me.id) room.host_id = room.players[0]?.id ?? null;
     const g = room.state;
+    if (g) g.undo = null; // a saved position would bring the leaver's pieces back
     if (room.status === 'playing' && g && g.phase !== 'over') {
       if (room.players.length === 1) {
         const w = room.players[0];

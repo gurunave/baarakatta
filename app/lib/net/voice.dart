@@ -29,7 +29,7 @@ abstract class VoiceChat extends ChangeNotifier {
   /// Player ids that have joined the voice chat (connected or still connecting).
   Set<String> get presentPeers;
 
-  /// A message to show the player when joining failed, e.g. microphone refused.
+  /// The l10n key of a message to show when joining failed, e.g. 'micError'.
   String? get error;
 
   Future<void> join(String roomCode, String myId);
@@ -95,7 +95,7 @@ class WebRtcVoiceChat extends VoiceChat {
       });
     } catch (_) {
       if (session != _session) return;
-      _error = 'Could not use the microphone. Please allow microphone access and try again.';
+      _error = 'micError';
       _status = VoiceStatus.off;
       notifyListeners();
       return;
@@ -116,7 +116,7 @@ class WebRtcVoiceChat extends VoiceChat {
             notifyListeners();
             _send({'kind': 'hello'});
           } else if (status == RealtimeSubscribeStatus.channelError || status == RealtimeSubscribeStatus.timedOut) {
-            _error = 'Could not connect the voice chat. Please try again.';
+            _error = 'voiceError';
             leave();
           }
         });

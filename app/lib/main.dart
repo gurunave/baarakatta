@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'controller.dart';
+import 'l10n.dart';
 import 'ui/game_screen.dart';
 import 'ui/help_sheet.dart';
 import 'ui/lobby_screen.dart';
 import 'ui/room_screen.dart';
+import 'ui/settings_sheet.dart';
 import 'ui/theme.dart';
 
 void main() {
@@ -92,18 +94,18 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       final ok = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: Text(c.local ? 'Abandon this game?' : 'Leave the game?'),
-          content: c.local ? null : const Text('The others can keep playing without you.'),
+          title: Text(c.local ? tr('abandonQ') : tr('leaveQ')),
+          content: c.local ? null : Text(tr('othersContinue')),
           actions: [
             TextButton(
               style: TextButton.styleFrom(minimumSize: const Size(110, 54)),
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('Stay'),
+              child: Text(tr('stay')),
             ),
             TextButton(
               style: TextButton.styleFrom(minimumSize: const Size(110, 54), foregroundColor: Bk.danger),
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Leave'),
+              child: Text(tr('leave')),
             ),
           ],
         ),
@@ -126,30 +128,36 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           automaticallyImplyLeading: false,
           leading: inLobby
               ? null
-              : IconButton(tooltip: 'Leave', iconSize: 34, icon: const Icon(Icons.chevron_left), onPressed: _back),
+              : IconButton(tooltip: tr('leave'), iconSize: 34, icon: const Icon(Icons.chevron_left), onPressed: _back),
           titleSpacing: inLobby ? 16 : 0,
           title: const Text('Baarakatta'),
           actions: [
             // Shown only when something is wrong, in words rather than a colour.
             if (!inLobby && !c.local && !c.connected)
-              const Padding(
-                padding: EdgeInsets.only(right: 4),
+              Padding(
+                padding: const EdgeInsets.only(right: 4),
                 child: Text(
-                  'Reconnecting…',
-                  style: TextStyle(color: Bk.danger, fontSize: 15, fontWeight: FontWeight.w700),
+                  tr('reconnecting'),
+                  style: const TextStyle(color: Bk.danger, fontSize: 15, fontWeight: FontWeight.w700),
                 ),
               ),
             IconButton(
-              tooltip: c.soundOn ? 'Sound is on. Tap to turn off' : 'Sound is off. Tap to turn on',
+              tooltip: c.soundOn ? tr('soundOnTip') : tr('soundOffTip'),
               iconSize: 30,
               icon: Icon(c.soundOn ? Icons.volume_up : Icons.volume_off),
               onPressed: c.toggleSound,
             ),
             IconButton(
-              tooltip: 'How to play',
+              tooltip: tr('howToPlay'),
               iconSize: 30,
               icon: const Icon(Icons.help_outline),
               onPressed: () => showHelp(context),
+            ),
+            IconButton(
+              tooltip: tr('settings'),
+              iconSize: 30,
+              icon: const Icon(Icons.settings),
+              onPressed: () => showSettings(context, c),
             ),
             const SizedBox(width: 4),
           ],

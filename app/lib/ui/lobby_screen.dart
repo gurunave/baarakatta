@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../controller.dart';
 import '../game/rules.dart';
+import '../l10n.dart';
 import 'help_sheet.dart';
+import 'settings_sheet.dart';
 import 'theme.dart';
 
 /// The first screen: your name and three clear choices.
@@ -22,6 +24,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
 
   int _players = 2;
   int _localPlayers = 2;
+  int _computers = 1;
   int _pieces = 6;
   bool _teams = false;
   bool _requireCapture = true;
@@ -56,7 +59,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
   String? _playerName() {
     final n = _name.text.trim();
     if (n.isEmpty) {
-      c.toast('Please type your name first', bad: true);
+      c.toast(tr('needName'), bad: true);
       _nameFocus.requestFocus();
       return null;
     }
@@ -94,26 +97,21 @@ class _LobbyScreenState extends State<LobbyScreen> {
           childrenPadding: EdgeInsets.zero,
           iconColor: Bk.gold2,
           collapsedIconColor: Bk.gold2,
-          title: const Text('Change the rules', style: TextStyle(fontSize: 18, color: Bk.text)),
-          subtitle: const Hint('The usual rules are already chosen'),
+          title: Text(tr('changeRules'), style: const TextStyle(fontSize: 18, color: Bk.text)),
+          subtitle: Hint(tr('usualRules')),
           children: [
             _OptRow(
-              label: 'Pieces each',
+              label: tr('piecesEach'),
               trailing: Segmented(values: const [4, 5, 6], value: _pieces, onChanged: (v) => set(() => _pieces = v)),
             ),
-            if (players == 4)
-              _CheckRow(
-                label: 'Play as partners (South+North against East+West)',
-                value: _teams,
-                onChanged: (v) => set(() => _teams = v),
-              ),
+            if (players == 4) _CheckRow(label: tr('partners'), value: _teams, onChanged: (v) => set(() => _teams = v)),
             _CheckRow(
-              label: 'Must capture a piece before going to the inner squares',
+              label: tr('mustCapture'),
               value: _requireCapture,
               onChanged: (v) => set(() => _requireCapture = v),
             ),
             _CheckRow(
-              label: 'Extra throw after a capture',
+              label: tr('extraThrowRule'),
               value: _captureBonus,
               onChanged: (v) => set(() => _captureBonus = v),
             ),
@@ -130,7 +128,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
       (context, setSheet) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const _SheetTitle('How many players?'),
+          _SheetTitle(tr('howManyPlayers')),
           Center(
             child: Segmented(
               values: const [2, 3, 4],
@@ -149,7 +147,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
               Navigator.pop(context);
               c.createRoom(name, _options(_players));
             },
-            child: const Text('Create the game'),
+            child: Text(tr('createGame')),
           ),
         ],
       ),
@@ -162,7 +160,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
       final name = _playerName();
       final value = code.text.trim().toUpperCase();
       if (value.length != 4) {
-        c.toast('The code has 4 letters or numbers', bad: true);
+        c.toast(tr('codeLength'), bad: true);
         return;
       }
       Navigator.pop(context);
@@ -173,8 +171,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
       (context, setSheet) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const _SheetTitle('Enter the game code'),
-          const Hint('Ask the person who started the game for the 4-letter code.', align: TextAlign.center),
+          _SheetTitle(tr('enterCode')),
+          Hint(tr('askCode'), align: TextAlign.center),
           const SizedBox(height: 14),
           TextField(
             controller: code,
@@ -190,10 +188,41 @@ class _LobbyScreenState extends State<LobbyScreen> {
             onSubmitted: (_) => go(context),
           ),
           const SizedBox(height: 14),
-          FilledButton(onPressed: () => go(context), child: const Text('Join the game')),
+          FilledButton(onPressed: () => go(context), child: Text(tr('joinTheGame'))),
         ],
       ),
     ).whenComplete(code.dispose);
+  }
+
+  void _openSolo() {
+    _sheet<void>(
+      (context, setSheet) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SheetTitle(tr('howManyComputers')),
+          Center(
+            child: Segmented(
+              values: const [1, 2, 3],
+              value: _computers,
+              onChanged: (v) {
+                setState(() => _computers = v);
+                setSheet(() {});
+              },
+            ),
+          ),
+          const SizedBox(height: 8),
+          ..._settings(setSheet, _computers + 1),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(context);
+              c.startSolo(_computers, _options(_computers + 1));
+            },
+            child: Text(tr('startPlaying')),
+          ),
+        ],
+      ),
+    );
   }
 
   void _openLocal() {
@@ -201,7 +230,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
       (context, setSheet) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const _SheetTitle('How many players?'),
+          _SheetTitle(tr('howManyPlayers')),
           Center(
             child: Segmented(
               values: const [2, 3, 4],
@@ -220,7 +249,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
               Navigator.pop(context);
               c.startLocal(_localPlayers, _options(_localPlayers));
             },
-            child: const Text('Start playing'),
+            child: Text(tr('startPlaying')),
           ),
         ],
       ),
@@ -245,10 +274,12 @@ class _LobbyScreenState extends State<LobbyScreen> {
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 38, fontWeight: FontWeight.w800, color: Bk.gold2),
                 ),
-                const Hint('The cowrie-shell race game', align: TextAlign.center),
+                Hint(tr('tagline'), align: TextAlign.center),
+                const SizedBox(height: 16),
+                LanguagePicker(controller: c),
                 if (c.update != null) ...[const SizedBox(height: 16), _UpdateBanner(controller: c)],
                 const SizedBox(height: 20),
-                const Text('Your name', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                Text(tr('yourName'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 8),
                 TextField(
                   controller: _name,
@@ -257,44 +288,46 @@ class _LobbyScreenState extends State<LobbyScreen> {
                   textCapitalization: TextCapitalization.words,
                   autofillHints: const [AutofillHints.nickname],
                   style: const TextStyle(fontSize: 22),
-                  decoration: const InputDecoration(hintText: 'Type your name', counterText: ''),
+                  decoration: InputDecoration(hintText: tr('typeName'), counterText: ''),
                   onChanged: (v) => c.rememberName(v.trim()),
                 ),
                 const SizedBox(height: 20),
                 BigAction(
                   primary: true,
                   icon: Icons.group_add,
-                  title: 'Start a new game',
-                  subtitle: 'Invite family and friends with a code',
+                  title: tr('startNew'),
+                  subtitle: tr('startNewSub'),
                   onTap: busy ? null : _openCreate,
                 ),
                 const SizedBox(height: 12),
                 BigAction(
                   icon: Icons.login,
-                  title: 'Join a game',
-                  subtitle: 'Enter the code someone gave you',
+                  title: tr('joinGame'),
+                  subtitle: tr('joinGameSub'),
                   onTap: busy ? null : _openJoin,
                 ),
                 const SizedBox(height: 12),
                 BigAction(
-                  icon: Icons.smartphone,
-                  title: 'Play on this device',
-                  subtitle: 'Pass it around the room. No internet needed',
-                  onTap: _openLocal,
+                  icon: Icons.computer,
+                  title: tr('playComputer'),
+                  subtitle: tr('playComputerSub'),
+                  onTap: _openSolo,
                 ),
+                const SizedBox(height: 12),
+                BigAction(icon: Icons.groups, title: tr('playHere'), subtitle: tr('playHereSub'), onTap: _openLocal),
                 const SizedBox(height: 12),
                 TextButton.icon(
                   onPressed: () => showHelp(context),
                   icon: const Icon(Icons.help_outline, color: Bk.gold2),
-                  label: const Text('How to play'),
+                  label: Text(tr('howToPlay')),
                 ),
                 if (c.updater.supported)
                   TextButton.icon(
                     onPressed: c.checkingUpdate ? null : c.checkForUpdate,
                     icon: const Icon(Icons.system_update, color: Bk.gold2),
-                    label: Text(c.checkingUpdate ? 'Checking…' : 'Check for updates'),
+                    label: Text(c.checkingUpdate ? tr('checking') : tr('checkUpdates')),
                   ),
-                if (c.appVersion.isNotEmpty) Hint('Version ${c.appVersion}', align: TextAlign.center),
+                if (c.appVersion.isNotEmpty) Hint(tr('version', [c.appVersion]), align: TextAlign.center),
                 if (busy)
                   const Padding(
                     padding: EdgeInsets.all(12),
@@ -404,16 +437,16 @@ class _UpdateBanner extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  'A new version is ready (${u.version})',
+                  tr('updateReady', [u.version]),
                   style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, height: 1.25),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 6),
-          const Hint('Press Update, then open the downloaded file to install it.'),
+          Hint(tr('updateHint')),
           const SizedBox(height: 12),
-          FilledButton(onPressed: controller.installUpdate, child: const Text('Update')),
+          FilledButton(onPressed: controller.installUpdate, child: Text(tr('update'))),
         ],
       ),
     );

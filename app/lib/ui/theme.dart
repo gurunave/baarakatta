@@ -30,6 +30,8 @@ ThemeData buildTheme() {
   final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
   return ThemeData(
     colorScheme: scheme,
+    // Telugu and Hindi are drawn with the bundled Noto fonts.
+    fontFamilyFallback: const ['NotoSansTelugu', 'NotoSansDevanagari'],
     scaffoldBackgroundColor: Bk.bg,
     textTheme: Typography.whiteMountainView.apply(bodyColor: Bk.text, displayColor: Bk.text),
     appBarTheme: const AppBarTheme(

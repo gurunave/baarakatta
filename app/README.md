@@ -4,13 +4,20 @@ One codebase for Android, Windows, Linux, the web, iOS and macOS. It plays on
 the same Supabase backend as the web client in `public/`, so people on the app
 and people on the website can sit in the same room.
 
-What the app adds over the web client:
+What it has beyond the original web client in `public/`:
 
-- **Voice chat.** Players in a room can talk to each other while they play.
+- **Three languages:** English, Telugu and Hindi, chosen on the first screen.
+  The Telugu and Hindi were written without a native-speaker review; all the
+  text is in `lib/l10n.dart`.
 - **A simpler screen.** Large type, one sentence saying what to do, and one big
   button that does it (Throw, then Move).
-- **Sounds** for throws, moves, captures, a piece reaching the centre, a win
-  and "your turn", with a mute button in the top bar.
+- **Take back.** For a few seconds after a move a button lets the player take
+  it back and choose again.
+- **Play against the computer**, alone and without internet.
+- **Voice chat** between the players of a room.
+- **Sounds**, and optionally the turns and throws read aloud.
+- **Send invitation** through WhatsApp or any other app, by the share sheet.
+- The screen stays on during a game, and the app can update itself.
 
 ## Run and build
 
@@ -79,10 +86,14 @@ values in `android/key.properties` (`storeFile`, `storePassword`, `keyAlias`,
 ```
 lib/game/board.dart     board geometry (a port of shared/board.js)
 lib/game/rules.dart     game rules (a port of shared/rules.js)
+lib/game/bot.dart       the computer opponent
+lib/l10n.dart           every string in English, Telugu and Hindi
 lib/net/transport.dart  online rooms (Supabase) and pass-and-play
 lib/net/voice.dart      voice chat (WebRTC, signalled over Supabase Realtime)
 lib/controller.dart     app state shared by the screens
 lib/sound.dart          sound effects
+lib/speech.dart         turns and throws read aloud
+lib/device.dart         screen wake lock and the share sheet
 lib/update.dart         in-app update check (GitHub releases)
 lib/ui/                 the screens
 tool/make_sounds.py     regenerates assets/sounds/
@@ -102,5 +113,4 @@ on restrictive mobile networks may not be able to hear each other. Fixing that
 needs a TURN relay (a paid service or a server of your own) added to
 `_iceServers` in `lib/net/voice.dart`.
 
-The web client in `public/` has no voice chat, so only players using this app
-can talk.
+The original web client in `public/` has no voice chat.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { FINAL, OUTER_LAP_END, MIDDLE_ENTRY, cellOf } from '../shared/board.js';
 import {
   createGame, doThrow, applyMove, movesFor, throwValue, isBonusThrow, seatsFor,
-  normalizeOptions, skipTurn, GameError,
+  normalizeOptions, skipTurn, undoMove, canUndo, UNDO_WINDOW_MS, GameError,
 } from '../shared/rules.js';
 
 const UP = [1, 1, 1, 1, 1, 1];
@@ -183,4 +183,51 @@ test('a finished player is skipped in the turn order and skipTurn moves on', () 
   assert.equal(g.turn, 2);
   skipTurn(g);
   assert.equal(g.turn, 0);
+});
+
+test('a plain move can be taken back and played again with the same throw', () => {
+  const g = twoPlayer();
+  doThrow(g, 0, shellsOf(3), 1000);
+  applyMove(g, 0, 0, 3, 1000);
+  assert.equal(g.turn, 2, 'the turn had passed on');
+  assert.ok(canUndo(g, 0, 2000));
+  assert.ok(!canUndo(g, 2, 2000), 'only the mover may take it back');
+  undoMove(g, 0, 2000);
+  assert.equal(g.turn, 0);
+  assert.equal(g.phase, 'move');
+  assert.deepEqual(g.pending, [3]);
+  assert.equal(g.pieces[0][0], 0);
+  assert.equal(g.moveNo, 0);
+  assert.equal(g.undoNo, 1);
+  assert.equal(g.log.at(-1).text, 'took back the move');
+  applyMove(g, 0, 1, 3, 2500);
+  assert.equal(g.pieces[0][1], 3);
+  assert.equal(g.turn, 2);
+});
+
+test('a move cannot be taken back after the window, after a throw, or by someone else', () => {
+  const g = twoPlayer();
+  doThrow(g, 0, shellsOf(3));
+  applyMove(g, 0, 0, 3, 1000);
+  assert.throws(() => undoMove(g, 2, 1500), /Only the player who moved/);
+  assert.throws(() => undoMove(g, 0, 1000 + UNDO_WINDOW_MS + 1), /too late/);
+  doThrow(g, 2, shellsOf(2));
+  assert.equal(g.undo, null);
+  assert.throws(() => undoMove(g, 0, 1500), /no move to take back/);
+});
+
+test('captures and pieces reaching the centre cannot be taken back', () => {
+  const g = twoPlayer();
+  const target = cellOf(0, 4);
+  g.pieces[2][0] = [...Array(FINAL).keys()].find((i) => cellOf(2, i)[0] === target[0] && cellOf(2, i)[1] === target[1]);
+  doThrow(g, 0, shellsOf(4));
+  applyMove(g, 0, 0, 4);
+  assert.equal(g.undo, null);
+
+  const h = twoPlayer({ pieces: 2 });
+  h.captures[0] = 1;
+  h.pieces[0] = [FINAL - 2, 0];
+  doThrow(h, 0, shellsOf(2));
+  applyMove(h, 0, 0, 2);
+  assert.equal(h.undo, null);
 });

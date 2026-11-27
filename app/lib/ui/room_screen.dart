@@ -1,10 +1,9 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../config.dart' as config;
 import '../controller.dart';
 import '../game/board.dart';
 import '../game/rules.dart';
+import '../l10n.dart';
 import 'theme.dart';
 import 'voice_bar.dart';
 
@@ -33,9 +32,9 @@ class RoomScreen extends StatelessWidget {
                 BkCard(
                   child: Column(
                     children: [
-                      const Text('Game code', style: TextStyle(fontSize: 18, color: Bk.muted)),
+                      Text(tr('gameCode'), style: const TextStyle(fontSize: 18, color: Bk.muted)),
                       Semantics(
-                        label: 'Game code ${r.code.split('').join(' ')}',
+                        label: '${tr('gameCode')} ${r.code.split('').join(' ')}',
                         excludeSemantics: true,
                         child: Text(
                           r.code,
@@ -47,18 +46,18 @@ class RoomScreen extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const Hint('Tell this code to the people you want to play with.', align: TextAlign.center),
+                      Hint(tr('tellCode'), align: TextAlign.center),
                       const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        onPressed: () async {
-                          final link = '${config.inviteBaseUrl}?room=${r.code}';
-                          await Clipboard.setData(
-                            ClipboardData(text: 'Come and play Baarakatta with me. The game code is ${r.code}. $link'),
-                          );
-                          c.toast('Invitation copied. Paste it in a message.');
-                        },
+                      FilledButton.icon(
+                        onPressed: c.shareInvite,
+                        icon: const Icon(Icons.share),
+                        label: Text(tr('share')),
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton.icon(
+                        onPressed: c.copyInvite,
                         icon: const Icon(Icons.copy, color: Bk.gold2),
-                        label: const Text('Copy invitation'),
+                        label: Text(tr('copy')),
                       ),
                     ],
                   ),
@@ -69,7 +68,7 @@ class RoomScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Players  ${r.players.length} of ${o.maxPlayers}',
+                        tr('playersOf', [r.players.length, o.maxPlayers]),
                         style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 4),
@@ -92,21 +91,23 @@ class RoomScreen extends StatelessWidget {
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
-                                    if (r.players[i].id == c.you) ...[const SizedBox(width: 8), const Tag('you')],
+                                    if (r.players[i].id == c.you) ...[const SizedBox(width: 8), Tag(tr('you'))],
                                     if (r.players[i].id == r.hostId) ...[
                                       const SizedBox(width: 8),
-                                      const Tag('host', gold: true),
+                                      Tag(tr('host'), gold: true),
                                     ],
                                   ],
                                 )
-                              : const Hint('Waiting for a player…'),
+                              : Hint(tr('waitingPlayer')),
                         ),
                       const SizedBox(height: 8),
                       Hint(
-                        '${o.pieces} pieces each'
-                        '${o.teams ? ' · partners' : ''}'
-                        '${o.requireCapture ? '' : ' · free entry to the inner squares'}'
-                        '${o.captureBonus ? '' : ' · no extra throw for a capture'}',
+                        [
+                          tr('nPieces', [o.pieces]),
+                          if (o.teams) tr('optPartners'),
+                          if (!o.requireCapture) tr('optFreeEntry'),
+                          if (!o.captureBonus) tr('optNoBonus'),
+                        ].join(' · '),
                       ),
                     ],
                   ),
@@ -118,20 +119,16 @@ class RoomScreen extends StatelessWidget {
                   FilledButton(
                     style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(68)),
                     onPressed: enough ? c.startGame : null,
-                    child: const Text('Start the game'),
+                    child: Text(tr('startTheGame')),
                   ),
                 const SizedBox(height: 10),
                 Text(
-                  host
-                      ? (enough
-                            ? 'Everyone here? Press Start the game.'
-                            : 'Waiting for at least one more player to join.')
-                      : 'Waiting for ${_hostName(c)} to start the game…',
+                  host ? (enough ? tr('everyoneHere') : tr('waitMore')) : tr('waitHost', [_hostName(c)]),
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 18, height: 1.3),
                 ),
                 const SizedBox(height: 10),
-                TextButton(onPressed: c.leave, child: const Text('Leave')),
+                TextButton(onPressed: c.leave, child: Text(tr('leave'))),
               ],
             ),
           ),
@@ -144,6 +141,6 @@ class RoomScreen extends StatelessWidget {
     for (final p in c.room?.players ?? const []) {
       if (p.id == c.room?.hostId) return p.name;
     }
-    return 'the host';
+    return tr('host');
   }
 }

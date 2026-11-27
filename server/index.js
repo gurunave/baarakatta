@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import {
-  createGame, doThrow, applyMove, skipTurn, seatsFor, normalizeOptions,
+  createGame, doThrow, applyMove, undoMove, skipTurn, seatsFor, normalizeOptions,
   randomShells, GameError,
 } from '../shared/rules.js';
 
@@ -199,6 +199,13 @@ const handlers = {
     broadcastRoom(room);
   },
 
+  undo(ws) {
+    const room = ws.room;
+    if (!room || !room.game) throw new GameError('No game in progress');
+    undoMove(room.game, ws.player.seat);
+    broadcastRoom(room);
+  },
+
   rematch(ws) {
     const room = ws.room;
     if (!room || !room.game) throw new GameError('No game to replay');
@@ -222,6 +229,7 @@ const handlers = {
     if (!room) return;
     ws.player = null; ws.room = null;
     removePlayer(room, player);
+    if (room.game) room.game.undo = null; // a saved position would bring the leaver's pieces back
     if (rooms.has(room.code)) {
       if (room.status === 'playing' && room.players.length === 1) {
         // The last one standing wins by default.

@@ -6,6 +6,9 @@ import { ROUTES, FINAL, MIDDLE_ENTRY, isSafe, cellOf, sameCell } from './board.j
 
 export const SHELL_COUNT = 6;
 
+// How long after a move its player may still take it back.
+export const UNDO_WINDOW_MS = 10000;
+
 export const DEFAULT_OPTIONS = Object.freeze({
   maxPlayers: 2,        // 2, 3 or 4
   pieces: 6,            // pieces per player
@@ -72,6 +75,8 @@ export function createGame(options, players) {
     turnNo: 1,
     throwNo: 0,
     moveNo: 0,
+    undo: null, // { seat, at, prev } while the last move can still be taken back
+    undoNo: 0,
     log: [],
   };
   log(state, null, 'Game started');
@@ -164,6 +169,22 @@ function advanceTurn(state) {
   state.turnNo += 1;
 }
 
+// Everything a move can change, copied so the move can be taken back.
+function snapshot(state) {
+  return JSON.parse(JSON.stringify({
+    pieces: state.pieces,
+    captures: state.captures,
+    turn: state.turn,
+    phase: state.phase,
+    pending: state.pending,
+    extraThrows: state.extraThrows,
+    turnNo: state.turnNo,
+    moveNo: state.moveNo,
+    lastMove: state.lastMove,
+    log: state.log,
+  }));
+}
+
 // Decide what happens next once we are in the move phase.
 function settle(state) {
   const seat = state.turn;
@@ -195,6 +216,7 @@ export function doThrow(state, seat, shells) {
   if (!Array.isArray(shells) || shells.length !== SHELL_COUNT) throw new GameError('Bad throw');
   const value = throwValue(shells);
   const bonus = isBonusThrow(shells);
+  state.undo = null; // a new throw settles the move before it
   state.throwNo += 1;
   state.lastThrow = { seat, shells: shells.map((s) => (s ? 1 : 0)), value, bonus, turnNo: state.turnNo, n: state.throwNo };
   state.pending.push(value);
@@ -209,7 +231,7 @@ export function findMove(state, seat, pieceId, value) {
   return movesFor(state, seat, value).find((m) => m.pieceId === pieceId) || null;
 }
 
-export function applyMove(state, seat, pieceId, value) {
+export function applyMove(state, seat, pieceId, value, now = Date.now()) {
   if (state.phase === 'over') throw new GameError('The game is over');
   if (state.turn !== seat) throw new GameError('Not your turn');
   if (state.phase !== 'move') throw new GameError('Throw the shells first');
@@ -217,6 +239,11 @@ export function applyMove(state, seat, pieceId, value) {
   if (vi < 0) throw new GameError('That throw is not available');
   const move = findMove(state, seat, pieceId, value);
   if (!move) throw new GameError('That piece cannot move ' + value);
+
+  // A plain move can be taken back for a short while. A capture, or a piece
+  // reaching the centre, cannot: other players have already seen and felt it.
+  const undoable = move.captures.length === 0 && move.to !== FINAL;
+  state.undo = undoable ? { seat, at: now, prev: snapshot(state) } : null;
 
   state.pending.splice(vi, 1);
   const captured = [];
@@ -253,9 +280,28 @@ export function applyMove(state, seat, pieceId, value) {
   return { move, captured, finished: move.to === FINAL };
 }
 
+export function canUndo(state, seat, now = Date.now()) {
+  const u = state.undo;
+  return Boolean(u) && state.phase !== 'over' && u.seat === seat && now - u.at <= UNDO_WINDOW_MS;
+}
+
+// Takes back the last move: the piece returns and its player chooses again
+// with the same throw.
+export function undoMove(state, seat, now = Date.now()) {
+  const u = state.undo;
+  if (!u || state.phase === 'over') throw new GameError('There is no move to take back');
+  if (u.seat !== seat) throw new GameError('Only the player who moved can take it back');
+  if (now - u.at > UNDO_WINDOW_MS) throw new GameError('It is too late to take that move back');
+  Object.assign(state, u.prev);
+  state.undo = null;
+  state.undoNo = (state.undoNo || 0) + 1;
+  log(state, seat, 'took back the move');
+}
+
 // Used when the player to move has gone away.
 export function skipTurn(state) {
   if (state.phase === 'over') return;
+  state.undo = null;
   log(state, state.turn, 'was away — turn skipped');
   advanceTurn(state);
 }

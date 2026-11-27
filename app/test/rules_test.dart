@@ -195,4 +195,50 @@ void main() {
     expect(usableValues(g, 2), [4]);
     expect(movesFor(g, 2, 4).length, 4);
   });
+
+  test('a plain move can be taken back and played again with the same throw', () {
+    final g = twoPlayer();
+    doThrow(g, 0, shellsOf(3));
+    applyMove(g, 0, 0, 3, now: 1000);
+    expect(g.turn, 2, reason: 'the turn had passed on');
+    expect(canUndo(g, 0, now: 2000), isTrue);
+    expect(canUndo(g, 2, now: 2000), isFalse, reason: 'only the mover may take it back');
+    undoMove(g, 0, now: 2000);
+    expect(g.turn, 0);
+    expect(g.phase, 'move');
+    expect(g.pending, [3]);
+    expect(g.pieces[0]![0], 0);
+    expect(g.moveNo, 0);
+    expect(g.undoNo, 1);
+    expect(g.log.last.text, 'took back the move');
+    applyMove(g, 0, 1, 3, now: 2500);
+    expect(g.pieces[0]![1], 3);
+    expect(g.turn, 2);
+  });
+
+  test('a move cannot be taken back after the window, after a throw, or by someone else', () {
+    final g = twoPlayer();
+    doThrow(g, 0, shellsOf(3));
+    applyMove(g, 0, 0, 3, now: 1000);
+    expect(() => undoMove(g, 2, now: 1500), throwsGame('Only the player who moved'));
+    expect(() => undoMove(g, 0, now: 1000 + undoWindowMs + 1), throwsGame('too late'));
+    doThrow(g, 2, shellsOf(2));
+    expect(g.undo, isNull);
+    expect(() => undoMove(g, 0, now: 1500), throwsGame('no move to take back'));
+  });
+
+  test('captures and pieces reaching the centre cannot be taken back', () {
+    final g = twoPlayer();
+    g.pieces[2]![0] = indexOnRoute(2, cellOf(0, 4));
+    doThrow(g, 0, shellsOf(4));
+    applyMove(g, 0, 0, 4);
+    expect(g.undo, isNull);
+
+    final h = twoPlayer(const GameOptions(pieces: 2));
+    h.captures[0] = 1;
+    h.pieces[0] = [finalIndex - 2, 0];
+    doThrow(h, 0, shellsOf(2));
+    applyMove(h, 0, 0, 2);
+    expect(h.undo, isNull);
+  });
 }

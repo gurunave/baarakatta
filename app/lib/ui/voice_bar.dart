@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../controller.dart';
+import '../l10n.dart';
 import '../net/voice.dart';
 import 'theme.dart';
 
@@ -19,21 +20,22 @@ class VoiceBar extends StatelessWidget {
       return OutlinedButton.icon(
         onPressed: c.joinVoice,
         icon: const Icon(Icons.mic, size: 26, color: Bk.gold2),
-        label: const Text('Talk with the other players'),
+        label: Text(tr('talk'), textAlign: TextAlign.center),
       );
     }
-    final others = (c.room?.players.length ?? 1) - 1;
     final connected = v?.connectedPeers.length ?? 0;
     final muted = v?.muted ?? false;
     final String line;
     if (status == VoiceStatus.connecting) {
-      line = 'Starting voice chat…';
+      line = tr('voiceStarting');
     } else if (connected == 0) {
-      line = others == 0 ? 'Voice chat is on. Waiting for others.' : 'Voice chat is on. Waiting for others to join it.';
+      line = tr('voiceWaiting');
+    } else if (muted) {
+      line = tr('voiceMuted');
     } else {
-      line = muted
-          ? 'You are muted. $connected ${connected == 1 ? 'player' : 'players'} cannot hear you.'
-          : 'Talking with $connected ${connected == 1 ? 'player' : 'players'}.';
+      line = tr('voiceTalking', [
+        connected == 1 ? tr('onePlayer') : tr('nPlayers', [connected]),
+      ]);
     }
     return Container(
       padding: const EdgeInsets.all(12),
@@ -50,7 +52,7 @@ class VoiceBar extends StatelessWidget {
               Icon(muted ? Icons.mic_off : Icons.mic, color: muted ? Bk.muted : Bk.ok, size: 26),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(line, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, height: 1.25)),
+                child: Text(line, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, height: 1.3)),
               ),
             ],
           ),
@@ -61,7 +63,7 @@ class VoiceBar extends StatelessWidget {
                 child: FilledButton(
                   style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
                   onPressed: status == VoiceStatus.on ? c.toggleMute : null,
-                  child: Text(muted ? 'Unmute' : 'Mute'),
+                  child: FittedBox(child: Text(muted ? tr('unmute') : tr('mute'))),
                 ),
               ),
               const SizedBox(width: 10),
@@ -69,7 +71,7 @@ class VoiceBar extends StatelessWidget {
                 child: OutlinedButton(
                   style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
                   onPressed: c.leaveVoice,
-                  child: const Text('Stop voice'),
+                  child: FittedBox(child: Text(tr('stopVoice'))),
                 ),
               ),
             ],

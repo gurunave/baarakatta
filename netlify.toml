@@ -1,6 +1,8 @@
+# The website is the Flutter app's web build, so it has the same screens,
+# languages and voice chat as the Android and Windows apps.
 [build]
-  command = "npm run build:static"
-  publish = "dist"
+  command = "bash scripts/netlify-build.sh"
+  publish = "app/build/web"
 
 [[headers]]
   for = "/*"

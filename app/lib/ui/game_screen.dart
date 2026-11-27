@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../controller.dart';
 import '../game/board.dart';
 import '../game/rules.dart';
+import '../l10n.dart';
 import '../net/transport.dart';
 import '../net/voice.dart';
 import 'board_view.dart';
@@ -118,7 +119,7 @@ class _PlayerCard extends StatelessWidget {
     }
     final away = p != null && !p.connected;
     final turn = g.turn == seat && g.phase != 'over';
-    final me = !c.local && seat == c.mySeat;
+    final me = !c.passAndPlay && seat == c.mySeat;
     final inVoice =
         p != null &&
         c.voiceStatus == VoiceStatus.on &&
@@ -145,7 +146,7 @@ class _PlayerCard extends StatelessWidget {
                     children: [
                       Flexible(
                         child: Text(
-                          me ? '${g.nameOf(seat)} (you)' : g.nameOf(seat),
+                          me && c.nameOf(seat) != tr('youName') ? tr('nameYou', [c.nameOf(seat)]) : c.nameOf(seat),
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
                         ),
@@ -154,7 +155,7 @@ class _PlayerCard extends StatelessWidget {
                     ],
                   ),
                   Text(
-                    away ? 'Away' : '${finishedCount(g, seat)} of ${g.options.pieces} home',
+                    away ? tr('away') : tr('homeCount', [finishedCount(g, seat), g.options.pieces]),
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(color: Bk.muted, fontSize: 15),
                   ),
@@ -175,18 +176,18 @@ class _Panel extends StatelessWidget {
 
   String _instruction(GameState g) {
     final my = c.isMyTurn;
-    final name = g.nameOf(g.turn);
+    final name = c.nameOf(g.turn);
     // On a shared device, say whose turn it is before saying what to do.
-    String say(String text) => c.local ? '$name: $text' : text;
-    if (g.phase == 'over') return '${g.winner!.names.join(' and ')} won';
-    if (!my) return g.phase == 'throw' ? 'Wait. $name is throwing…' : 'Wait. $name is moving…';
+    String say(String text) => c.passAndPlay ? tr('nameSays', [name, text]) : text;
+    if (g.phase == 'over') return tr('won', [c.winnerNames]);
+    if (!my) return g.phase == 'throw' ? tr('waitThrowing', [name]) : tr('waitMoving', [name]);
     if (g.phase == 'throw') {
-      if (g.pending.isNotEmpty) return say('You get another throw!');
-      return c.local ? '$name, it is your turn' : 'It is your turn';
+      if (g.pending.isNotEmpty) return say(tr('anotherThrow'));
+      return c.passAndPlay ? tr('nameTurn', [name]) : tr('yourTurn');
     }
-    if (c.selectedFrom == null) return say('Tap the glowing piece you want to move');
-    if (c.movableCells.length == 1) return say('Press Move');
-    return say('Press Move, or tap another glowing piece');
+    if (c.selectedFrom == null) return say(tr('tapPiece'));
+    if (c.movableCells.length == 1) return say(tr('pressMove'));
+    return say(tr('pressMoveOr'));
   }
 
   @override
@@ -231,7 +232,7 @@ class _Panel extends StatelessWidget {
             if (showValue) ...[
               const SizedBox(width: 16),
               Semantics(
-                label: 'Thrown ${lt.value}',
+                label: tr('thrown', [lt.value]),
                 excludeSemantics: true,
                 child: Text(
                   '${lt.value}',
@@ -245,7 +246,7 @@ class _Panel extends StatelessWidget {
         if (g.phase == 'move' && g.pending.length > 1) ...[
           const SizedBox(height: 12),
           Text(
-            my ? 'Choose which throw to use' : 'Throws to use',
+            my ? tr('chooseThrow') : tr('throwsToUse'),
             textAlign: TextAlign.center,
             style: const TextStyle(color: Bk.muted, fontSize: 16),
           ),
@@ -273,7 +274,7 @@ class _Panel extends StatelessWidget {
               textStyle: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
             ),
             onPressed: c.throwing ? null : c.throwShells,
-            child: const Text('Throw'),
+            child: FittedBox(child: Text(tr('throw'))),
           ),
         ],
         if (my && g.phase == 'move') ...[
@@ -284,9 +285,12 @@ class _Panel extends StatelessWidget {
               textStyle: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
             ),
             onPressed: c.selectedFrom == null ? null : c.confirmMove,
-            child: Text(value == null ? 'Move' : 'Move $value ${value == 1 ? 'step' : 'steps'}'),
+            child: FittedBox(
+              child: Text(value == null ? tr('move') : (value == 1 ? tr('moveOne') : tr('moveSteps', [value]))),
+            ),
           ),
         ],
+        if (c.canTakeBack) ...[const SizedBox(height: 12), _TakeBack(c)],
         const SizedBox(height: 14),
         VoiceBar(controller: c),
         const SizedBox(height: 12),
@@ -298,10 +302,10 @@ class _Panel extends StatelessWidget {
                 children: [
                   if (e.seat != null)
                     TextSpan(
-                      text: '${g.nameOf(e.seat!)} ',
+                      text: '${c.nameOf(e.seat!)} ',
                       style: TextStyle(color: seatColors[e.seat!], fontWeight: FontWeight.w700),
                     ),
-                  TextSpan(text: e.text),
+                  TextSpan(text: localizeLog(e.text)),
                 ],
               ),
               style: const TextStyle(color: Bk.muted, fontSize: 16),
@@ -426,7 +430,7 @@ class _Over extends StatelessWidget {
   Widget build(BuildContext context) {
     final g = c.game!;
     final w = g.winner!;
-    final iWon = !c.local && w.seats.contains(c.mySeat);
+    final iWon = !c.passAndPlay && w.seats.contains(c.mySeat);
     return Positioned.fill(
       child: ColoredBox(
         color: const Color(0xCC000000),
@@ -443,22 +447,19 @@ class _Over extends StatelessWidget {
                     const Icon(Icons.emoji_events, size: 64, color: Bk.gold2),
                     const SizedBox(height: 8),
                     Text(
-                      iWon ? 'You won!' : '${w.names.join(' and ')} won!',
+                      iWon ? tr('youWon') : tr('won', [c.winnerNames]),
                       textAlign: TextAlign.center,
                       style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800, color: Bk.gold2),
                     ),
                     const SizedBox(height: 6),
-                    Hint(
-                      w.byDefault ? 'Everyone else left the game.' : 'All the pieces reached the centre.',
-                      align: TextAlign.center,
-                    ),
+                    Hint(w.byDefault ? tr('everyoneLeft') : tr('allHome'), align: TextAlign.center),
                     const SizedBox(height: 18),
                     if (c.isHost)
-                      FilledButton(onPressed: c.rematch, child: const Text('Play again'))
+                      FilledButton(onPressed: c.rematch, child: Text(tr('playAgain')))
                     else
-                      const Hint('The host can start another game.', align: TextAlign.center),
+                      Hint(tr('hostCanStart'), align: TextAlign.center),
                     const SizedBox(height: 8),
-                    TextButton(onPressed: c.leave, child: const Text('Leave')),
+                    TextButton(onPressed: c.leave, child: Text(tr('leave'))),
                   ],
                 ),
               ),
@@ -468,4 +469,38 @@ class _Over extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Offered for a few seconds after a move, with a bar that runs down.
+class _TakeBack extends StatelessWidget {
+  final GameController c;
+  const _TakeBack(this.c);
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(60),
+          side: const BorderSide(color: Bk.gold2, width: 2),
+        ),
+        onPressed: c.takeBack,
+        icon: const Icon(Icons.undo, color: Bk.gold2, size: 28),
+        label: FittedBox(child: Text(tr('takeBack'))),
+      ),
+      const SizedBox(height: 6),
+      ExcludeSemantics(
+        child: TweenAnimationBuilder<double>(
+          key: ValueKey(c.takeBackKey),
+          tween: Tween(begin: 1, end: 0),
+          duration: const Duration(seconds: takeBackSeconds),
+          builder: (context, t, _) => ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: LinearProgressIndicator(value: t, minHeight: 6, color: Bk.gold2, backgroundColor: Bk.line),
+          ),
+        ),
+      ),
+    ],
+  );
 }

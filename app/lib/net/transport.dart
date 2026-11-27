@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:supabase/supabase.dart';
 
 import '../config.dart' as config;
+import '../game/bot.dart';
 import '../game/rules.dart';
 
 class RoomPlayer {
@@ -54,17 +55,20 @@ abstract class Transport {
 /// A player unseen for this long is shown as away (the server uses the same figure).
 const int awayMs = 40000;
 
-/// Runs a whole game on this device for pass-and-play.
+/// Runs a whole game on this device: pass-and-play, or against the computer.
 class LocalTransport extends Transport {
   final TransportListener listener;
   final GameOptions options;
-  late final List<SeatPlayer> players;
-  late GameState game;
+  final List<SeatPlayer> players;
 
-  LocalTransport(this.listener, {required int playerCount, required GameOptions options})
-    : options = options.copyWith(maxPlayers: playerCount) {
-    final seats = seatsFor(playerCount);
-    players = [for (var i = 0; i < seats.length; i++) SeatPlayer(seat: seats[i], id: 'p$i', name: 'Player ${i + 1}')];
+  /// Seats played by the computer. Empty for pass-and-play.
+  final Set<int> bots;
+  late GameState game;
+  Timer? _botTimer;
+  bool _closed = false;
+
+  LocalTransport(this.listener, {required this.players, required GameOptions options, this.bots = const {}})
+    : options = options.copyWith(maxPlayers: players.length) {
     _start();
   }
 
@@ -79,12 +83,41 @@ class LocalTransport extends Transport {
         code: 'LOCAL',
         status: game.phase == 'over' ? 'over' : 'playing',
         options: options,
-        hostId: 'p0',
+        hostId: players.first.id,
         players: [for (final p in players) RoomPlayer(id: p.id, name: p.name, seat: p.seat, connected: true)],
       ),
-      'p0',
+      players.first.id,
     );
     listener.onState(game);
+    _scheduleBot();
+  }
+
+  // The computer plays at a pace a person can follow, and waits a little
+  // longer while the person may still want to take their last move back.
+  void _scheduleBot() {
+    _botTimer?.cancel();
+    if (_closed || game.phase == 'over' || !bots.contains(game.turn)) return;
+    final humanMayUndo = game.undo != null && !bots.contains(game.undo!.seat);
+    final wait = humanMayUndo ? 3500 : (game.phase == 'throw' ? 1200 : 1500);
+    _botTimer = Timer(Duration(milliseconds: wait), _botAct);
+  }
+
+  void _botAct() {
+    if (_closed || game.phase == 'over' || !bots.contains(game.turn)) return;
+    final seat = game.turn;
+    try {
+      if (game.phase == 'throw') {
+        doThrow(game, seat, randomShells());
+      } else {
+        final choice = chooseBotMove(game, seat);
+        if (choice == null) return;
+        applyMove(game, seat, choice.$2.pieceId, choice.$1);
+        game.undo = null; // the computer never takes a move back
+      }
+    } on GameError {
+      return;
+    }
+    _emit();
   }
 
   @override
@@ -92,9 +125,15 @@ class LocalTransport extends Transport {
     try {
       switch (msg['t']) {
         case 'throw':
+          if (bots.contains(game.turn)) return;
           doThrow(game, game.turn, randomShells());
         case 'move':
+          if (bots.contains(game.turn)) return;
           applyMove(game, game.turn, msg['pieceId'] as int, msg['value'] as int);
+        case 'undo':
+          final u = game.undo;
+          if (u == null) throw GameError('There is no move to take back');
+          undoMove(game, u.seat);
         case 'rematch':
           return _start();
         case 'leave':
@@ -109,7 +148,10 @@ class LocalTransport extends Transport {
   }
 
   @override
-  void close() {}
+  void close() {
+    _closed = true;
+    _botTimer?.cancel();
+  }
 }
 
 /// Sends actions to the Supabase Edge Function and watches the room row over Realtime.

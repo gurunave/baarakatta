@@ -32,17 +32,24 @@ join with the code on the other, and press **Start**.
 - **Safe squares.** The thirteen crossed squares are safe; pieces may share them.
 - **Getting inside.** A player must capture at least one piece before any of
   their pieces may leave the outer ring.
+- **Taking back.** For ten seconds after a plain move, and until the next
+  throw, its player may take it back and move a different piece. A capture or
+  a piece reaching the centre cannot be taken back.
 - **Winning.** The centre needs an exact throw. First player to bring every
   piece to the centre wins. With partners (4 players), both must finish.
 
 The last three rules and the number of pieces are room options chosen by the
 host, so house rules are easy to accommodate.
 
-## Native app
+## The app
 
-`app/` holds a Flutter app for Android, Windows, Linux, the web, iOS and macOS.
-It uses the same backend, and adds voice chat, sounds and a larger, simpler
+`app/` holds the Flutter app that people actually use: one codebase for
+Android, Windows, Linux, iOS, macOS and the website. It adds voice chat,
+sounds, English/Telugu/Hindi, a computer opponent and a larger, simpler
 screen. See [app/README.md](app/README.md).
+
+`public/` is the original small web client. The Node server still serves it,
+but the hosted website is now the Flutter build.
 
 ## Project layout
 
@@ -72,6 +79,7 @@ JSON messages over a single WebSocket at `/ws`.
 | `start` | host starts the game (2–4 players) |
 | `throw` | throw the shells (server generates the result) |
 | `move {pieceId, value}` | move a piece with one of the pending values |
+| `undo` | take back the move you just made |
 | `rematch` | host starts a new game with the same players |
 | `leave` | leave the room |
 
@@ -106,10 +114,9 @@ To redeploy the function after changing the rules, upload `index.ts` together
 with copies of `shared/board.js` and `shared/rules.js` under `shared/` (the
 Supabase CLI: `supabase functions deploy game`). To redeploy the site:
 
-```bash
-npm run build:static     # assembles public/ + shared/ into dist/
-netlify deploy --prod    # or let Netlify build from the repo (netlify.toml)
-```
+The site is the Flutter web build. Netlify builds it from the repository with
+`scripts/netlify-build.sh` (see `netlify.toml`). To host the original small
+client instead, run `npm run build:static` and publish `dist/`.
 
 `public/config.js` contains the Supabase project URL and its anon key. The
 anon key is a public identifier by design; row level security is what protects
