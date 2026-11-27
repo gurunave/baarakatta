@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -321,6 +322,12 @@ class _LobbyScreenState extends State<LobbyScreen> {
                   icon: const Icon(Icons.help_outline, color: Bk.gold2),
                   label: Text(tr('howToPlay')),
                 ),
+                if (kIsWeb)
+                  TextButton.icon(
+                    onPressed: c.openDownloadPage,
+                    icon: const Icon(Icons.download, color: Bk.gold2),
+                    label: Text(tr('getApp'), textAlign: TextAlign.center),
+                  ),
                 if (c.updater.supported)
                   TextButton.icon(
                     onPressed: c.checkingUpdate ? null : c.checkForUpdate,

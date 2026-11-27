@@ -38,48 +38,43 @@ iOS and macOS need a Mac with Xcode and an Apple signing identity.
 
 ## Releasing a new version
 
-The app has a **Check for updates** button on its first screen, and checks by
-itself each time it starts. It reads the releases of this GitHub repository;
-when one is newer than the installed app it shows a banner with an **Update**
-button that downloads the right file for the device (APK on Android, zip on
-Windows, tar.gz on Linux). The web version needs none of this: it is always
-the newest.
+Raise `version:` in `pubspec.yaml` (for example `1.0.0+1` to `1.1.0+1`) and
+push to the release branch. When that version has not been published before,
+the workflow uploads the builds to the public `builds` storage bucket of the
+Supabase project and lists them in `builds.json` there. Only the newest four
+versions are kept; older files are deleted.
 
-To publish a version, push a tag named `app-v` followed by the version:
+Three things read that list:
 
-```bash
-git tag app-v1.1.0
-git push origin app-v1.1.0
-```
+- the app, at start and from **Check for updates**; it shows a banner with an
+  **Update** button that downloads the right file for the device;
+- the download page, `download.html` on the website, which is the link to
+  share with someone who does not have the app yet;
+- the workflow itself, to decide whether a push is a new version.
 
-The workflow builds every platform with that version number and publishes a
-release with the files attached. People with an older app see the banner the
-next time they open it.
+The web version needs none of this: it is always the newest.
 
-### Android signing key (needed once)
+### How publishing is authorised
+
+There are no secrets in GitHub. The workflow run asks GitHub for its OpenID
+Connect token and presents it to the `publish-build` Supabase function, which
+accepts it only from this repository's release branch and never from a pull
+request. The function hands back one-time upload addresses and the Android
+signing key. The release branch is named in two places that must agree:
+`RELEASE_REF` in `.github/workflows/app.yml` and in
+`supabase/functions/publish-build/index.ts`.
+
+### Android signing key
 
 Android only installs an update over the existing app when both are signed
-with the same key. Create a keystore once, keep a safe copy of it and its
-password (if it is lost, existing installs can never be updated again), and
-store it in the repository's Actions secrets:
+with the same key. The first release build creates a key and stores it in the
+`app_signing` table of the Supabase project, which only the service role can
+read; every later release fetches it from there.
 
-```bash
-keytool -genkeypair -v -keystore baarakatta.jks -alias baarakatta \
-  -keyalg RSA -keysize 2048 -validity 10000
-base64 -w0 baarakatta.jks      # paste the output into ANDROID_KEYSTORE_BASE64
-```
-
-| Secret | Value |
-| --- | --- |
-| `ANDROID_KEYSTORE_BASE64` | the keystore file, base64-encoded |
-| `ANDROID_KEYSTORE_PASSWORD` | the keystore password |
-| `ANDROID_KEY_ALIAS` | `baarakatta` |
-| `ANDROID_KEY_PASSWORD` | the key password (omit if the same as the keystore's) |
-
-Until those are set, branch builds are signed with a throwaway debug key and a
-tagged release refuses to build. For a local signed build, put the same four
-values in `android/key.properties` (`storeFile`, `storePassword`, `keyAlias`,
-`keyPassword`); that file is ignored by git.
+**Keep a copy of that row somewhere safe.** If the Supabase project is deleted
+the key goes with it, and people would have to uninstall the app before they
+could install a newer one. Branch builds that are not releases are signed with
+a throwaway debug key and will not install over a released copy.
 
 ## Layout
 
@@ -94,7 +89,8 @@ lib/controller.dart     app state shared by the screens
 lib/sound.dart          sound effects
 lib/speech.dart         turns and throws read aloud
 lib/device.dart         screen wake lock and the share sheet
-lib/update.dart         in-app update check (GitHub releases)
+lib/update.dart         in-app update check (reads builds.json)
+web/download.html       the page that lists the builds to install
 lib/ui/                 the screens
 tool/make_sounds.py     regenerates assets/sounds/
 ```

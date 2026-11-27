@@ -1,6 +1,7 @@
-// In-app updates. Releases are published on GitHub by the App workflow when a
-// tag like app-v1.2.0 is pushed; the app asks GitHub for the newest one and,
-// if it is newer than the running build, offers to download it.
+// In-app updates. The App workflow uploads each new version to the "builds"
+// bucket of the Supabase project and lists it in builds.json there. The app
+// reads that list and, if a build is newer than the running one, offers to
+// download it.
 
 import 'dart:convert';
 
@@ -9,16 +10,20 @@ import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-const String releasesApi = 'https://api.github.com/repos/gurunave/baarakatta/releases?per_page=20';
-const String releaseTagPrefix = 'app-v';
+import 'abi_stub.dart' if (dart.library.ffi) 'abi_io.dart';
+import 'config.dart' as config;
+
+const String buildsManifestUrl = '${config.supabaseUrl}/storage/v1/object/public/builds/builds.json';
+
+/// Where anyone can get the app; also the fallback when a build has no file for this device.
+const String downloadPageUrl = '${config.inviteBaseUrl}download.html';
 
 class UpdateInfo {
   final String version;
 
   /// The file for this device, or the release page when there is none.
   final Uri download;
-  final String notes;
-  const UpdateInfo({required this.version, required this.download, this.notes = ''});
+  const UpdateInfo({required this.version, required this.download});
 }
 
 /// Compares dotted versions such as 1.4.0 and 1.10.2. Positive when [a] is newer.
@@ -32,12 +37,12 @@ int compareVersions(String a, String b) {
   return 0;
 }
 
-/// Which release file suits this device: 'apk', 'windows', 'linux' or none.
+/// Which published file suits this device, as named in builds.json.
 String? assetKindForPlatform() {
   if (kIsWeb) return null;
   switch (defaultTargetPlatform) {
     case TargetPlatform.android:
-      return 'apk';
+      return isAndroidArm32 ? 'android-arm32' : 'android';
     case TargetPlatform.windows:
       return 'windows';
     case TargetPlatform.linux:
@@ -47,34 +52,21 @@ String? assetKindForPlatform() {
   }
 }
 
-/// Picks the newest app release from GitHub's release list that is newer than
-/// [current]. Returns null when the app is up to date.
-UpdateInfo? newestUpdate(List<dynamic> releases, String current, String? assetKind) {
+/// Picks the newest build in builds.json that is newer than [current].
+/// Returns null when the app is up to date.
+UpdateInfo? newestUpdate(Object? manifest, String current, String? assetKind) {
+  final builds = manifest is Map ? manifest['builds'] : null;
+  if (builds is! List) return null;
   UpdateInfo? best;
-  for (final r in releases) {
-    if (r is! Map || r['draft'] == true || r['prerelease'] == true) continue;
-    final tag = '${r['tag_name'] ?? ''}';
-    if (!tag.startsWith(releaseTagPrefix)) continue;
-    final version = tag.substring(releaseTagPrefix.length);
-    if (compareVersions(version, current) <= 0) continue;
+  for (final b in builds) {
+    if (b is! Map) continue;
+    final version = '${b['version'] ?? ''}';
+    if (version.isEmpty || compareVersions(version, current) <= 0) continue;
     if (best != null && compareVersions(version, best.version) <= 0) continue;
-    Uri? file;
-    for (final a in (r['assets'] as List? ?? const [])) {
-      final name = '${(a as Map)['name'] ?? ''}'.toLowerCase();
-      final url = Uri.tryParse('${a['browser_download_url'] ?? ''}');
-      if (url == null || assetKind == null) continue;
-      final match = switch (assetKind) {
-        'apk' => name.endsWith('.apk'),
-        'windows' => name.contains('windows'),
-        'linux' => name.contains('linux'),
-        _ => false,
-      };
-      if (match) file = url;
-    }
-    final page = Uri.tryParse('${r['html_url'] ?? ''}');
-    final target = file ?? page;
-    if (target == null) continue;
-    best = UpdateInfo(version: version, download: target, notes: '${r['body'] ?? ''}'.trim());
+    final files = b['files'];
+    final file = files is Map && assetKind != null ? Uri.tryParse('${files[assetKind] ?? ''}') : null;
+    final hasFile = file != null && file.hasScheme;
+    best = UpdateInfo(version: version, download: hasFile ? file : Uri.parse(downloadPageUrl));
   }
   return best;
 }
@@ -91,6 +83,9 @@ abstract class Updater {
 
   /// The web app is always the newest version, so it has nothing to offer.
   bool get supported;
+
+  /// Opens the page where the app can be downloaded.
+  Future<bool> openPage() async => false;
 }
 
 class GitHubUpdater extends Updater {
@@ -103,15 +98,18 @@ class GitHubUpdater extends Updater {
   @override
   Future<UpdateInfo?> check() async {
     final current = await currentVersion();
-    final r = await http
-        .get(Uri.parse(releasesApi), headers: {'Accept': 'application/vnd.github+json'})
-        .timeout(const Duration(seconds: 15));
-    if (r.statusCode != 200) throw Exception('GitHub answered ${r.statusCode}');
-    return newestUpdate(jsonDecode(utf8.decode(r.bodyBytes)) as List, current, assetKindForPlatform());
+    final r = await http.get(Uri.parse(buildsManifestUrl)).timeout(const Duration(seconds: 15));
+    // Nothing has been published yet: there is nothing newer.
+    if (r.statusCode == 400 || r.statusCode == 404) return null;
+    if (r.statusCode != 200) throw Exception('The server answered ${r.statusCode}');
+    return newestUpdate(jsonDecode(utf8.decode(r.bodyBytes)), current, assetKindForPlatform());
   }
 
   @override
   Future<bool> open(UpdateInfo update) => launchUrl(update.download, mode: LaunchMode.externalApplication);
+
+  @override
+  Future<bool> openPage() => launchUrl(Uri.parse(downloadPageUrl), mode: LaunchMode.externalApplication);
 }
 
 /// Used in tests: never online, never anything to install.

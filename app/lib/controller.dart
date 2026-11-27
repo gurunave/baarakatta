@@ -241,6 +241,15 @@ class GameController extends ChangeNotifier implements TransportListener {
     notifyListeners();
   }
 
+  /// On the website: opens the page listing the builds to install.
+  Future<void> openDownloadPage() async {
+    var ok = false;
+    try {
+      ok = await updater.openPage();
+    } catch (_) {}
+    if (!ok) toast(tr('openFailed'), bad: true);
+  }
+
   Future<void> installUpdate() async {
     final u = update;
     if (u == null) return;

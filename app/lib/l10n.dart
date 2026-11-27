@@ -194,6 +194,11 @@ const Map<String, List<String>> _strings = {
     'చూడలేకపోయాం. ఇంటర్నెట్ ఉందా?',
     'जाँच नहीं हो सकी। क्या इंटरनेट चालू है?',
   ],
+  'getApp': [
+    'Get the app for Android or Windows',
+    'ఆండ్రాయిడ్ లేదా విండోస్ యాప్ పొందండి',
+    'एंड्रॉइड या विंडोज़ का ऐप लें',
+  ],
   'openFailed': ['Could not open the download', 'డౌన్‌లోడ్ తెరవలేకపోయాం', 'डाउनलोड नहीं खुल सका'],
 
   // ---- waiting room

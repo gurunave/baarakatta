@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1b1614">
+  <title>Get Baarakatta</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: #1b1614; color: #f3e6cc;
+      font: 18px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Telugu", "Noto Sans Devanagari", sans-serif;
+    }
+    /* The bottom padding keeps the last button clear of the host's badge. */
+    main { max-width: 560px; margin: 0 auto; padding: 24px 16px 110px; }
+    h1 { margin: 0; font-size: 2.2rem; color: #f2c15c; text-align: center; }
+    .sub { margin: 4px 0 24px; color: #b39f85; text-align: center; }
+    h2 { font-size: 1.15rem; margin: 28px 0 10px; }
+    a.get {
+      display: flex; align-items: center; gap: 14px; text-decoration: none;
+      margin: 12px 0; padding: 18px; border-radius: 16px;
+      background: #2e2620; border: 1px solid #4a3b30; color: #f3e6cc;
+    }
+    a.get.main { background: #e0a83a; border-color: #e0a83a; color: #2a1d08; }
+    a.get b { display: block; font-size: 1.3rem; line-height: 1.25; }
+    a.get span { display: block; font-size: 1rem; opacity: .85; }
+    a.get:focus-visible { outline: 3px solid #f2c15c; outline-offset: 3px; }
+    .icon { font-size: 2rem; width: 2.4rem; text-align: center; flex: none; }
+    p.note, li { color: #b39f85; font-size: 1rem; }
+    ol { padding-left: 1.3rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 1rem; }
+    td { padding: 10px 6px; border-top: 1px solid #4a3b30; vertical-align: top; }
+    td a { color: #f2c15c; margin-right: 12px; white-space: nowrap; }
+    .play { display: block; text-align: center; margin-top: 28px; color: #f2c15c; font-weight: 700; font-size: 1.1rem; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Baarakatta</h1>
+  <p class="sub">గవ్వల ఆట · कौड़ियों का खेल · The cowrie-shell race game</p>
+
+  <div id="latest"><p class="note">Looking for the newest version…</p></div>
+
+  <h2>Installing on an Android phone</h2>
+  <ol>
+    <li>Press the Android button above and wait for the download to finish.</li>
+    <li>Open the downloaded file. If the phone asks, allow installing from this source.</li>
+    <li>Press Install, then Open.</li>
+  </ol>
+  <p class="note">On Windows, unzip the download and open <b>baarakatta.exe</b> inside the folder.</p>
+
+  <div id="older"></div>
+
+  <a class="play" href="./">Or play in the browser, with nothing to install</a>
+</main>
+<script>
+  const MANIFEST = 'https://mgxznpcxnqasjkyhmdaq.supabase.co/storage/v1/object/public/builds/builds.json';
+  const KINDS = [
+    ['android', '📱', 'Android', 'For most Android phones and tablets'],
+    ['windows', '🖥️', 'Windows', 'For Windows 10 and 11 computers'],
+    ['android-arm32', '📱', 'Android (older phones)', 'Try this if the first one will not install'],
+    ['linux', '🐧', 'Linux', 'For Linux computers'],
+  ];
+  const el = (tag, props = {}, children = []) => {
+    const node = Object.assign(document.createElement(tag), props);
+    for (const child of children) node.append(child);
+    return node;
+  };
+  const day = (iso) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+
+  fetch(MANIFEST, { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : { builds: [] }))
+    .then(({ builds = [] }) => {
+      const latest = document.getElementById('latest');
+      latest.textContent = '';
+      if (!builds.length) {
+        latest.append(el('p', { className: 'note', textContent: 'No version has been published yet. Please check again soon.' }));
+        return;
+      }
+      const [newest, ...rest] = builds;
+      latest.append(el('h2', { textContent: `Version ${newest.version} · ${day(newest.date)}` }));
+      KINDS.forEach(([kind, icon, name, hint], i) => {
+        const url = newest.files[kind];
+        if (!url) return;
+        latest.append(el('a', { className: i === 0 ? 'get main' : 'get', href: url }, [
+          el('span', { className: 'icon', textContent: icon, ariaHidden: 'true' }),
+          el('div', {}, [el('b', { textContent: `Get it for ${name}` }), el('span', { textContent: hint })]),
+        ]));
+      });
+      if (!rest.length) return;
+      const table = el('table');
+      for (const b of rest) {
+        const links = el('td');
+        for (const [kind, , name] of KINDS) {
+          if (b.files[kind]) links.append(el('a', { href: b.files[kind], textContent: name }));
+        }
+        table.append(el('tr', {}, [el('td', { textContent: `${b.version} · ${day(b.date)}` }), links]));
+      }
+      document.getElementById('older').append(el('h2', { textContent: 'Earlier versions' }), table);
+    })
+    .catch(() => {
+      document.getElementById('latest').textContent = 'Could not load the list of versions. Please check your internet and reload.';
+    });
+</script>
+</body>
+</html>
