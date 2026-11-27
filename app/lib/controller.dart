@@ -12,6 +12,7 @@ import 'game/rules.dart';
 import 'net/transport.dart';
 import 'net/voice.dart';
 import 'sound.dart';
+import 'update.dart';
 
 enum AppScreen { lobby, room, game }
 
@@ -33,9 +34,13 @@ class GameController extends ChangeNotifier implements TransportListener {
   final VoiceChat Function() _voiceFactory;
   VoiceChat? _voice;
 
-  GameController({SoundPlayer? sound, VoiceChat Function()? voice})
+  /// Looks for newer versions of the app; tests pass [NoUpdater].
+  final Updater updater;
+
+  GameController({SoundPlayer? sound, VoiceChat Function()? voice, Updater? updater})
     : sound = sound ?? AssetSoundPlayer(),
-      _voiceFactory = voice ?? WebRtcVoiceChat.new;
+      _voiceFactory = voice ?? WebRtcVoiceChat.new,
+      updater = updater ?? GitHubUpdater();
 
   SharedPreferences? _prefs;
   Transport? _transport;
@@ -71,6 +76,8 @@ class GameController extends ChangeNotifier implements TransportListener {
     } catch (_) {
       // Storage is a convenience; the app works without it.
     }
+    // Look for a newer version quietly; the lobby shows a banner if there is one.
+    if (updater.supported) unawaited(checkForUpdate(silent: true));
     // Pick up a game we were in when the app was last closed.
     if (_token != null) _ensureOnline();
     notifyListeners();
@@ -110,6 +117,38 @@ class GameController extends ChangeNotifier implements TransportListener {
       return const {};
     }
     return {for (final m in movesFor(g, seat, value)) cellOf(seat, m.from)};
+  }
+
+  // ---- updates
+
+  String appVersion = '';
+  UpdateInfo? update;
+  bool checkingUpdate = false;
+
+  /// With [silent], failures and "already up to date" say nothing.
+  Future<void> checkForUpdate({bool silent = false}) async {
+    if (checkingUpdate) return;
+    checkingUpdate = true;
+    notifyListeners();
+    try {
+      appVersion = await updater.currentVersion();
+      update = await updater.check();
+      if (!silent && update == null) toast('You have the newest version');
+    } catch (_) {
+      if (!silent) toast('Could not check for updates. Is the internet on?', bad: true);
+    }
+    checkingUpdate = false;
+    notifyListeners();
+  }
+
+  Future<void> installUpdate() async {
+    final u = update;
+    if (u == null) return;
+    var ok = false;
+    try {
+      ok = await updater.open(u);
+    } catch (_) {}
+    if (!ok) toast('Could not open the download', bad: true);
   }
 
   // ---- sound and voice

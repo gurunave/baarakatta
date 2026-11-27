@@ -246,6 +246,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                   style: TextStyle(fontSize: 38, fontWeight: FontWeight.w800, color: Bk.gold2),
                 ),
                 const Hint('The cowrie-shell race game', align: TextAlign.center),
+                if (c.update != null) ...[const SizedBox(height: 16), _UpdateBanner(controller: c)],
                 const SizedBox(height: 20),
                 const Text('Your name', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 8),
@@ -287,6 +288,13 @@ class _LobbyScreenState extends State<LobbyScreen> {
                   icon: const Icon(Icons.help_outline, color: Bk.gold2),
                   label: const Text('How to play'),
                 ),
+                if (c.updater.supported)
+                  TextButton.icon(
+                    onPressed: c.checkingUpdate ? null : c.checkForUpdate,
+                    icon: const Icon(Icons.system_update, color: Bk.gold2),
+                    label: Text(c.checkingUpdate ? 'Checking…' : 'Check for updates'),
+                  ),
+                if (c.appVersion.isNotEmpty) Hint('Version ${c.appVersion}', align: TextAlign.center),
                 if (busy)
                   const Padding(
                     padding: EdgeInsets.all(12),
@@ -370,4 +378,44 @@ class _CheckRow extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Shown on the first screen when a newer version has been published.
+class _UpdateBanner extends StatelessWidget {
+  final GameController controller;
+  const _UpdateBanner({required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    final u = controller.update!;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Bk.card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Bk.ok, width: 2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.system_update, color: Bk.ok, size: 30),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'A new version is ready (${u.version})',
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, height: 1.25),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Hint('Press Update, then open the downloaded file to install it.'),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: controller.installUpdate, child: const Text('Update')),
+        ],
+      ),
+    );
+  }
 }

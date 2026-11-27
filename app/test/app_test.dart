@@ -5,6 +5,7 @@ import 'package:baarakatta/game/board.dart';
 import 'package:baarakatta/game/rules.dart';
 import 'package:baarakatta/main.dart';
 import 'package:baarakatta/sound.dart';
+import 'package:baarakatta/update.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -26,7 +27,7 @@ Future<GameController> startLocalGame(
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final c = GameController(sound: sound);
+  final c = GameController(sound: sound, updater: NoUpdater());
   await tester.pumpWidget(BaarakattaApp(controller: c));
   await tester.pump();
   await tester.tap(find.text('Play on this device'));
@@ -39,7 +40,11 @@ Future<GameController> startLocalGame(
 void main() {
   testWidgets('the first screen offers three clear choices', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(BaarakattaApp(controller: GameController(sound: NoSound())));
+    await tester.pumpWidget(
+      BaarakattaApp(
+        controller: GameController(sound: NoSound(), updater: NoUpdater()),
+      ),
+    );
     await tester.pump();
     expect(find.text('Start a new game'), findsOneWidget);
     expect(find.text('Join a game'), findsOneWidget);
@@ -48,7 +53,11 @@ void main() {
 
   testWidgets('starting online without a name asks for it', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(BaarakattaApp(controller: GameController(sound: NoSound())));
+    await tester.pumpWidget(
+      BaarakattaApp(
+        controller: GameController(sound: NoSound(), updater: NoUpdater()),
+      ),
+    );
     await tester.pump();
     await tester.tap(find.text('Start a new game'));
     await tester.pump();
@@ -129,4 +138,33 @@ void main() {
     expect(sound.played, isEmpty);
     expect(find.byIcon(Icons.volume_off), findsOneWidget);
   });
+
+  testWidgets('a published update is offered on the first screen and opened by one button', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final updater = FakeUpdater();
+    final c = GameController(sound: NoSound(), updater: updater);
+    await tester.pumpWidget(BaarakattaApp(controller: c));
+    await tester.pumpAndSettle();
+    expect(find.text('A new version is ready (1.1.0)'), findsOneWidget);
+    expect(find.text('Version 1.0.0'), findsOneWidget);
+    await tester.tap(find.text('Update'));
+    await tester.pump();
+    expect(updater.opened, Uri.parse('https://example.test/baarakatta.apk'));
+  });
+}
+
+class FakeUpdater extends Updater {
+  Uri? opened;
+  @override
+  bool get supported => true;
+  @override
+  Future<String> currentVersion() async => '1.0.0';
+  @override
+  Future<UpdateInfo?> check() async =>
+      UpdateInfo(version: '1.1.0', download: Uri.parse('https://example.test/baarakatta.apk'));
+  @override
+  Future<bool> open(UpdateInfo update) async {
+    opened = update.download;
+    return true;
+  }
 }

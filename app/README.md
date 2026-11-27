@@ -27,9 +27,52 @@ Flutter 3.50 or newer. The GitHub workflow `.github/workflows/app.yml` runs the
 tests and builds Android, Windows, Linux and web on every push that touches
 `app/`; the builds are attached to the run as artifacts.
 
-The Android release build is signed with the debug key, which is fine for
-installing the APK by hand but not for the Play Store. iOS and macOS need a Mac
-with Xcode and an Apple signing identity.
+iOS and macOS need a Mac with Xcode and an Apple signing identity.
+
+## Releasing a new version
+
+The app has a **Check for updates** button on its first screen, and checks by
+itself each time it starts. It reads the releases of this GitHub repository;
+when one is newer than the installed app it shows a banner with an **Update**
+button that downloads the right file for the device (APK on Android, zip on
+Windows, tar.gz on Linux). The web version needs none of this: it is always
+the newest.
+
+To publish a version, push a tag named `app-v` followed by the version:
+
+```bash
+git tag app-v1.1.0
+git push origin app-v1.1.0
+```
+
+The workflow builds every platform with that version number and publishes a
+release with the files attached. People with an older app see the banner the
+next time they open it.
+
+### Android signing key (needed once)
+
+Android only installs an update over the existing app when both are signed
+with the same key. Create a keystore once, keep a safe copy of it and its
+password (if it is lost, existing installs can never be updated again), and
+store it in the repository's Actions secrets:
+
+```bash
+keytool -genkeypair -v -keystore baarakatta.jks -alias baarakatta \
+  -keyalg RSA -keysize 2048 -validity 10000
+base64 -w0 baarakatta.jks      # paste the output into ANDROID_KEYSTORE_BASE64
+```
+
+| Secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | the keystore file, base64-encoded |
+| `ANDROID_KEYSTORE_PASSWORD` | the keystore password |
+| `ANDROID_KEY_ALIAS` | `baarakatta` |
+| `ANDROID_KEY_PASSWORD` | the key password (omit if the same as the keystore's) |
+
+Until those are set, branch builds are signed with a throwaway debug key and a
+tagged release refuses to build. For a local signed build, put the same four
+values in `android/key.properties` (`storeFile`, `storePassword`, `keyAlias`,
+`keyPassword`); that file is ignored by git.
 
 ## Layout
 
@@ -40,6 +83,7 @@ lib/net/transport.dart  online rooms (Supabase) and pass-and-play
 lib/net/voice.dart      voice chat (WebRTC, signalled over Supabase Realtime)
 lib/controller.dart     app state shared by the screens
 lib/sound.dart          sound effects
+lib/update.dart         in-app update check (GitHub releases)
 lib/ui/                 the screens
 tool/make_sounds.py     regenerates assets/sounds/
 ```

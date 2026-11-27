@@ -1,9 +1,15 @@
 # Tests the Flutter app and builds it for each platform. Finished builds are
 # attached to the workflow run under "Artifacts".
+#
+# Pushing a tag such as app-v1.2.0 also publishes the builds as a GitHub
+# release. The app's "Check for updates" reads those releases, so that is how a
+# new version reaches people who already have the app installed.
 name: App
 
 on:
   push:
+    branches: ['**']
+    tags: ['app-v*']
     paths: ['app/**', '.github/workflows/app.yml']
   pull_request:
     paths: ['app/**', '.github/workflows/app.yml']
@@ -45,7 +51,35 @@ jobs:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
-      - run: flutter build apk --release
+      - name: Set the version from the tag
+        if: startsWith(github.ref, 'refs/tags/app-v')
+        shell: bash
+        run: echo "BUILD_ARGS=--build-name=${GITHUB_REF_NAME#app-v} --build-number=${{ github.run_number }}" >> "$GITHUB_ENV"
+      # An update only installs over the app when both are signed with the same
+      # key, so releases must use the keystore kept in the repository secrets.
+      - name: Set up the signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            if [[ "$GITHUB_REF" == refs/tags/app-v* ]]; then
+              echo "::error::Add the ANDROID_KEYSTORE_* secrets before releasing (see app/README.md)."
+              exit 1
+            fi
+            echo "::warning::No signing key configured; this APK is signed with a throwaway debug key."
+            exit 0
+          fi
+          echo "$KEYSTORE" | base64 --decode > android/app/upload.jks
+          {
+            echo "storeFile=upload.jks"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=${KEY_PASSWORD:-$STORE_PASSWORD}"
+          } > android/key.properties
+      - run: flutter build apk --release $BUILD_ARGS
       - uses: actions/upload-artifact@v4
         with:
           name: baarakatta-android
@@ -62,7 +96,12 @@ jobs:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
-      - run: flutter build windows --release
+      - name: Set the version from the tag
+        if: startsWith(github.ref, 'refs/tags/app-v')
+        shell: bash
+        run: echo "BUILD_ARGS=--build-name=${GITHUB_REF_NAME#app-v} --build-number=${{ github.run_number }}" >> "$GITHUB_ENV"
+      - run: flutter build windows --release $BUILD_ARGS
+        shell: bash
       - uses: actions/upload-artifact@v4
         with:
           name: baarakatta-windows
@@ -85,7 +124,11 @@ jobs:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
-      - run: flutter build linux --release
+      - name: Set the version from the tag
+        if: startsWith(github.ref, 'refs/tags/app-v')
+        shell: bash
+        run: echo "BUILD_ARGS=--build-name=${GITHUB_REF_NAME#app-v} --build-number=${{ github.run_number }}" >> "$GITHUB_ENV"
+      - run: flutter build linux --release $BUILD_ARGS
       - uses: actions/upload-artifact@v4
         with:
           name: baarakatta-linux
@@ -108,3 +151,32 @@ jobs:
           name: baarakatta-web
           path: app/build/web/
           if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/app-v')
+    needs: [android, windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Package the builds
+        run: |
+          mkdir out
+          cp artifacts/baarakatta-android/app-release.apk out/baarakatta-android.apk
+          (cd artifacts/baarakatta-windows && zip -qr ../../out/baarakatta-windows.zip .)
+          tar -czf out/baarakatta-linux.tar.gz -C artifacts/baarakatta-linux .
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Baarakatta ${GITHUB_REF_NAME#app-v}" \
+            --generate-notes
+
