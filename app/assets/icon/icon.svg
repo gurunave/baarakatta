@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect width="1024" height="1024" fill="#1b1614"/>
+  <g transform="translate(512 512) scale(1.12) translate(-512 -512)">
+    <rect x="200" y="200" width="624" height="624" rx="56" fill="#6b4a2b"/>
+    <rect x="216" y="216" width="592" height="592" rx="42" fill="#f3e6cc"/>
+    <rect x="413" y="413" width="198" height="198" fill="#e8dbbf"/>
+    <g stroke="#6b4a2b" stroke-width="14">
+      <path d="M413 216v592M611 216v592M216 413h592M216 611h592"/>
+    </g>
+    <g stroke="#6b4a2b" stroke-width="20" stroke-linecap="round">
+      <path d="M456 456l112 112M568 456l-112 112"/>
+    </g>
+    <g stroke-width="12">
+      <circle cx="512" cy="314" r="70" fill="#2a9d5c" stroke="#123f27"/>
+      <circle cx="512" cy="710" r="70" fill="#e63946" stroke="#5c1219"/>
+      <circle cx="314" cy="512" r="70" fill="#f4a300" stroke="#6b4700"/>
+      <circle cx="710" cy="512" r="70" fill="#1d6fd8" stroke="#0d2f61"/>
+    </g>
+    <g fill="#ffffff" fill-opacity=".38">
+      <circle cx="490" cy="290" r="22"/><circle cx="490" cy="686" r="22"/>
+      <circle cx="292" cy="488" r="22"/><circle cx="688" cy="488" r="22"/>
+    </g>
+  </g>
+</svg>
