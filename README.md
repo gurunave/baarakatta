@@ -82,7 +82,7 @@ in both cases; `public/config.js` says which one it talks to.
 
 ### Option A: static site + Supabase (what is deployed today)
 
-The live game runs at **https://baarakatta.netlify.app** with the backend on
+The live game runs at **https://baarakatta-8q0w.netlify.app** with the backend on
 Supabase (project `baarakatta`, region ap-south-1):
 
 - `supabase/functions/game/index.ts` is an Edge Function that owns every
