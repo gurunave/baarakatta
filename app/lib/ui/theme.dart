@@ -260,28 +260,28 @@ class BigAction extends StatelessWidget {
           child: InkWell(
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               child: Row(
                 children: [
-                  Icon(icon, size: 38, color: primary ? Bk.onGold : Bk.gold2),
-                  const SizedBox(width: 16),
+                  Icon(icon, size: 32, color: primary ? Bk.onGold : Bk.gold2),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           title,
-                          style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: fg),
+                          style: TextStyle(fontSize: 20, height: 1.25, fontWeight: FontWeight.w700, color: fg),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           subtitle,
-                          style: TextStyle(fontSize: 16, height: 1.3, color: primary ? Bk.onGold : Bk.muted),
+                          style: TextStyle(fontSize: 15, height: 1.3, color: primary ? Bk.onGold : Bk.muted),
                         ),
                       ],
                     ),
                   ),
-                  Icon(Icons.chevron_right, size: 30, color: fg),
+                  Icon(Icons.chevron_right, size: 24, color: fg),
                 ],
               ),
             ),

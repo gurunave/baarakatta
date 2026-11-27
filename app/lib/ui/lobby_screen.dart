@@ -261,7 +261,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
   Widget build(BuildContext context) {
     final busy = c.busy;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16 + hostBadgeInset),
+      padding: EdgeInsets.fromLTRB(16, 10, 16, 16 + hostBadgeInset + MediaQuery.viewPaddingOf(context).bottom),
       children: [
         Center(
           child: ConstrainedBox(
@@ -269,30 +269,33 @@ class _LobbyScreenState extends State<LobbyScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: 4),
+                // Sized so that all four choices show on a phone without scrolling.
                 const Text(
                   'Baarakatta',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 38, fontWeight: FontWeight.w800, color: Bk.gold2),
+                  style: TextStyle(fontSize: 30, height: 1.15, fontWeight: FontWeight.w800, color: Bk.gold2),
                 ),
                 Hint(tr('tagline'), align: TextAlign.center),
-                const SizedBox(height: 16),
+                const SizedBox(height: 10),
                 LanguagePicker(controller: c),
-                if (c.update != null) ...[const SizedBox(height: 16), _UpdateBanner(controller: c)],
-                const SizedBox(height: 20),
-                Text(tr('yourName'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 8),
+                if (c.update != null) ...[const SizedBox(height: 12), _UpdateBanner(controller: c)],
+                const SizedBox(height: 12),
                 TextField(
                   controller: _name,
                   focusNode: _nameFocus,
                   maxLength: 16,
                   textCapitalization: TextCapitalization.words,
                   autofillHints: const [AutofillHints.nickname],
-                  style: const TextStyle(fontSize: 22),
-                  decoration: InputDecoration(hintText: tr('typeName'), counterText: ''),
+                  style: const TextStyle(fontSize: 20),
+                  decoration: InputDecoration(
+                    hintText: tr('typeName'),
+                    counterText: '',
+                    prefixIcon: const Icon(Icons.person, color: Bk.gold2),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  ),
                   onChanged: (v) => c.rememberName(v.trim()),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 8),
                 BigAction(
                   primary: true,
                   icon: Icons.group_add,
@@ -300,23 +303,23 @@ class _LobbyScreenState extends State<LobbyScreen> {
                   subtitle: tr('startNewSub'),
                   onTap: busy ? null : _openCreate,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 BigAction(
                   icon: Icons.login,
                   title: tr('joinGame'),
                   subtitle: tr('joinGameSub'),
                   onTap: busy ? null : _openJoin,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 BigAction(
                   icon: Icons.computer,
                   title: tr('playComputer'),
                   subtitle: tr('playComputerSub'),
                   onTap: _openSolo,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 BigAction(icon: Icons.groups, title: tr('playHere'), subtitle: tr('playHereSub'), onTap: _openLocal),
-                const SizedBox(height: 12),
+                const SizedBox(height: 4),
                 TextButton.icon(
                   onPressed: () => showHelp(context),
                   icon: const Icon(Icons.help_outline, color: Bk.gold2),
@@ -328,13 +331,6 @@ class _LobbyScreenState extends State<LobbyScreen> {
                     icon: const Icon(Icons.download, color: Bk.gold2),
                     label: Text(tr('getApp'), textAlign: TextAlign.center),
                   ),
-                if (c.updater.supported)
-                  TextButton.icon(
-                    onPressed: c.checkingUpdate ? null : c.checkForUpdate,
-                    icon: const Icon(Icons.system_update, color: Bk.gold2),
-                    label: Text(c.checkingUpdate ? tr('checking') : tr('checkUpdates')),
-                  ),
-                if (c.appVersion.isNotEmpty) Hint(tr('version', [c.appVersion]), align: TextAlign.center),
                 if (busy)
                   const Padding(
                     padding: EdgeInsets.all(12),

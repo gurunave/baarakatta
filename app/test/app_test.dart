@@ -8,6 +8,7 @@ import 'package:baarakatta/l10n.dart';
 import 'package:baarakatta/main.dart';
 import 'package:baarakatta/sound.dart';
 import 'package:baarakatta/speech.dart';
+import 'package:baarakatta/ui/theme.dart';
 import 'package:baarakatta/update.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -177,7 +178,6 @@ void main() {
     await tester.pumpWidget(BaarakattaApp(controller: c));
     await tester.pumpAndSettle();
     expect(find.text('A new version is ready (1.1.0)'), findsOneWidget);
-    expect(find.text('Version 1.0.0'), findsOneWidget);
     await tester.tap(find.text('Update'));
     await tester.pump();
     expect(updater.opened, Uri.parse('https://example.test/baarakatta.apk'));
@@ -221,7 +221,7 @@ void main() {
     final c = newController(device: device);
     await tester.pumpWidget(BaarakattaApp(controller: c));
     await tester.pump();
-    await tapText(tester, 'Play against the computer');
+    await tapText(tester, 'Play with the computer');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Start playing'));
     await tester.pump(const Duration(milliseconds: 400));
@@ -286,6 +286,28 @@ void main() {
     expect(speech.said, isNotEmpty);
     expect(speech.said.first, startsWith('te-IN|ఆటగాడు 1 కి '));
     await settleTimers(tester, c);
+    c.setLang(Lang.en);
+  });
+
+  testWidgets('all four choices fit on a phone screen without scrolling, in every language', (tester) async {
+    SharedPreferences.setMockInitialValues({'bk.lang': 'en'});
+    // A mid-size phone, with the system bars taking their share of the height.
+    tester.view.physicalSize = const Size(390, 837);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 38, bottom: 20);
+    addTearDown(tester.view.reset);
+    final c = newController();
+    await tester.pumpWidget(BaarakattaApp(controller: c));
+    await tester.pump();
+    for (final lang in Lang.values) {
+      c.setLang(lang);
+      await tester.pump();
+      final cards = find.byType(BigAction);
+      expect(cards, findsNWidgets(4));
+      final last = tester.getRect(cards.last);
+      expect(last.bottom, lessThanOrEqualTo(837 - 20), reason: '$lang: the last choice runs off the screen');
+      expect(tester.takeException(), isNull);
+    }
     c.setLang(Lang.en);
   });
 }

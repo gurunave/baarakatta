@@ -76,6 +76,15 @@ void showSettings(BuildContext context, GameController c) {
               _Switch(label: tr('soundSetting'), value: c.soundOn, onChanged: c.toggleSound),
               if (c.speaker.supported)
                 _Switch(label: tr('speechSetting'), value: c.speechOn, onChanged: c.toggleSpeech),
+              if (c.updater.supported) ...[
+                const Divider(color: Bk.line, height: 1),
+                TextButton.icon(
+                  onPressed: c.checkingUpdate ? null : c.checkForUpdate,
+                  icon: const Icon(Icons.system_update, color: Bk.gold2),
+                  label: Text(c.checkingUpdate ? tr('checking') : tr('checkUpdates')),
+                ),
+              ],
+              if (c.appVersion.isNotEmpty) Hint(tr('version', [c.appVersion]), align: TextAlign.center),
               const SizedBox(height: 12),
               FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('done'))),
             ],
