@@ -75,11 +75,12 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         SnackBar(
           content: Text(
             t.text,
-            style: TextStyle(color: t.bad ? Colors.white : Bk.onGold, fontWeight: FontWeight.w600),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: t.bad ? Colors.white : Bk.onGold, fontSize: 18, fontWeight: FontWeight.w700),
           ),
           backgroundColor: t.bad ? Bk.danger : Bk.gold2,
-          duration: const Duration(milliseconds: 2400),
-          width: 340,
+          duration: const Duration(milliseconds: 3500),
+          margin: const EdgeInsets.all(16),
         ),
       );
   }

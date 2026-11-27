@@ -42,7 +42,7 @@ void showHelp(BuildContext context) {
         controller: scroll,
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         children: [
-          const Text('How to play', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+          const Text('How to play', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
           const SizedBox(height: 12),
           for (var i = 0; i < _rules.length; i++)
             Padding(
@@ -57,11 +57,11 @@ void showHelp(BuildContext context) {
                     TextSpan(text: _rules[i].$2),
                   ],
                 ),
-                style: const TextStyle(height: 1.45, fontSize: 15),
+                style: const TextStyle(height: 1.45, fontSize: 18),
               ),
             ),
           const SizedBox(height: 4),
-          const Hint('Tap a throw value, tap one of your pieces, then tap the highlighted square to move.'),
+          const Hint('Press Throw. Then tap the glowing piece you want to move and press Move.'),
         ],
       ),
     ),
