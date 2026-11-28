@@ -59,16 +59,17 @@ const int awayMs = 40000;
 class LocalTransport extends Transport {
   final TransportListener listener;
   final GameOptions options;
-  final List<SeatPlayer> players;
 
-  /// Seats played by the computer. Empty for pass-and-play.
-  final Set<int> bots;
+  /// In joining order; they are dealt round the teams.
+  final List<Member> players;
+
+  /// Ids of the players the computer plays. Empty for pass-and-play.
+  final Set<String> bots;
   late GameState game;
   Timer? _botTimer;
   bool _closed = false;
 
-  LocalTransport(this.listener, {required this.players, required GameOptions options, this.bots = const {}})
-    : options = options.copyWith(maxPlayers: players.length) {
+  LocalTransport(this.listener, {required this.players, required this.options, this.bots = const {}}) {
     _start();
   }
 
@@ -84,7 +85,9 @@ class LocalTransport extends Transport {
         status: game.phase == 'over' ? 'over' : 'playing',
         options: options,
         hostId: players.first.id,
-        players: [for (final p in players) RoomPlayer(id: p.id, name: p.name, seat: p.seat, connected: true)],
+        players: [
+          for (final p in players) RoomPlayer(id: p.id, name: p.name, seat: seatOfPlayer(game, p.id), connected: true),
+        ],
       ),
       players.first.id,
     );
@@ -96,22 +99,22 @@ class LocalTransport extends Transport {
   // longer while the person may still want to take their last move back.
   void _scheduleBot() {
     _botTimer?.cancel();
-    if (_closed || game.phase == 'over' || !bots.contains(game.turn)) return;
-    final humanMayUndo = game.undo != null && !bots.contains(game.undo!.seat);
+    if (_closed || game.phase == 'over' || !bots.contains(game.thrower)) return;
+    final humanMayUndo = game.undo != null && !bots.contains(game.undo!.by);
     final wait = humanMayUndo ? 3500 : (game.phase == 'throw' ? 1200 : 1500);
     _botTimer = Timer(Duration(milliseconds: wait), _botAct);
   }
 
   void _botAct() {
-    if (_closed || game.phase == 'over' || !bots.contains(game.turn)) return;
+    if (_closed || game.phase == 'over' || !bots.contains(game.thrower)) return;
     final seat = game.turn;
     try {
-      if (game.phase == 'throw') {
-        doThrow(game, seat, randomShells());
+      if (botShouldThrow(game, seat)) {
+        doThrow(game, game.thrower, randomShells());
       } else {
-        final choice = chooseBotMove(game, seat);
-        if (choice == null) return;
-        applyMove(game, seat, choice.$2.pieceId, choice.$1);
+        final move = chooseBotMove(game, seat);
+        if (move == null) return;
+        applyMove(game, game.thrower, move.pieceId, move.value);
         game.undo = null; // the computer never takes a move back
       }
     } on GameError {
@@ -125,15 +128,15 @@ class LocalTransport extends Transport {
     try {
       switch (msg['t']) {
         case 'throw':
-          if (bots.contains(game.turn)) return;
-          doThrow(game, game.turn, randomShells());
+          if (bots.contains(game.thrower)) return;
+          doThrow(game, game.thrower, randomShells());
         case 'move':
-          if (bots.contains(game.turn)) return;
-          applyMove(game, game.turn, msg['pieceId'] as int, msg['value'] as int);
+          if (bots.contains(game.thrower)) return;
+          applyMove(game, game.thrower, msg['pieceId'] as int, msg['value'] as int);
         case 'undo':
           final u = game.undo;
           if (u == null) throw GameError('There is no move to take back');
-          undoMove(game, u.seat);
+          undoMove(game, u.by);
         case 'rematch':
           return _start();
         case 'leave':

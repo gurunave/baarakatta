@@ -1,20 +1,20 @@
 # Baarakatta app (Flutter)
 
-One codebase for Android, Windows, Linux, the web, iOS and macOS. It plays on
-the same Supabase backend as the web client in `public/`, so people on the app
-and people on the website can sit in the same room.
-
-What it has beyond the original web client in `public/`:
+One codebase for Android, Windows, Linux, iOS, macOS and the website. It plays
+on the Supabase backend described in the top-level README, whose rules it
+mirrors in `lib/game/`.
 
 - **Three languages:** English, Telugu and Hindi, chosen on the first screen.
   The Telugu and Hindi were written without a native-speaker review; all the
   text is in `lib/l10n.dart`.
-- **A simpler screen.** Large type, one sentence saying what to do, and one big
-  button that does it (Throw, then Move).
+- **A simple screen.** Large type, one sentence saying what to do, and one big
+  button that does it.
+- **Teams.** Two or four teams of one to four players, online or on one shared
+  device.
+- **Play with the computer**, alone and without internet.
 - **Take back.** For a few seconds after a move a button lets the player take
   it back and choose again.
-- **Play against the computer**, alone and without internet.
-- **Voice chat** between the players of a room.
+- **Voice chat** between the players of a game.
 - **Sounds**, and optionally the turns and throws read aloud.
 - **Send invitation** through WhatsApp or any other app, by the share sheet.
 - The screen stays on during a game, and the app can update itself.
@@ -100,7 +100,10 @@ tool/make_sounds.py     regenerates assets/sounds/
 
 `lib/game/` must stay in step with `shared/` at the top of the repository: the
 server checks every throw and move with the JavaScript version, and the app
-uses the Dart version to show which moves are legal.
+uses the Dart version to show which moves are legal. `test/rules_test.dart`
+mirrors `test/rules.test.js` case by case for that reason. An app older than
+the server's rules will misbehave, so a change to the rules means a new app
+version too.
 
 ## Voice chat
 
@@ -112,4 +115,3 @@ on restrictive mobile networks may not be able to hear each other. Fixing that
 needs a TURN relay (a paid service or a server of your own) added to
 `_iceServers` in `lib/net/voice.dart`.
 
-The original web client in `public/` has no voice chat.

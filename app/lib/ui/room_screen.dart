@@ -18,8 +18,10 @@ class RoomScreen extends StatelessWidget {
     final r = c.room!;
     final o = r.options;
     final host = c.isHost;
-    final enough = r.players.length >= 2;
-    final seats = seatsFor(r.players.length < 2 ? 2 : r.players.length);
+    // Players are dealt round the teams in the order they joined.
+    final seats = seatsFor(o.teams);
+    final enough = r.players.length >= o.teams;
+    final equal = r.players.length % o.teams == 0;
     return ListView(
       padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + hostBadgeInset + MediaQuery.viewPaddingOf(context).bottom),
       children: [
@@ -72,43 +74,30 @@ class RoomScreen extends StatelessWidget {
                         style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 4),
-                      for (var i = 0; i < o.maxPlayers; i++)
-                        Container(
-                          constraints: const BoxConstraints(minHeight: 52),
-                          alignment: Alignment.centerLeft,
-                          decoration: BoxDecoration(
-                            border: i == 0 ? null : const Border(top: BorderSide(color: Bk.line)),
+                      for (var t = 0; t < o.teams; t++) ...[
+                        if (o.teamSize > 1)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 10, bottom: 2),
+                            child: Row(
+                              children: [
+                                SeatDot(seatColors[seats[t]], size: 20),
+                                const SizedBox(width: 10),
+                                Text(
+                                  tr('teamN', [t + 1]),
+                                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Bk.muted),
+                                ),
+                              ],
+                            ),
                           ),
-                          child: i < r.players.length
-                              ? Row(
-                                  children: [
-                                    SeatDot(seatColors[i < seats.length ? seats[i] : i], size: 20),
-                                    const SizedBox(width: 12),
-                                    Flexible(
-                                      child: Text(
-                                        r.players[i].name,
-                                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    if (r.players[i].id == c.you) ...[const SizedBox(width: 8), Tag(tr('you'))],
-                                    if (r.players[i].id == r.hostId) ...[
-                                      const SizedBox(width: 8),
-                                      Tag(tr('host'), gold: true),
-                                    ],
-                                  ],
-                                )
-                              : Hint(tr('waitingPlayer')),
-                        ),
-                      const SizedBox(height: 8),
-                      Hint(
-                        [
-                          tr('nPieces', [o.pieces]),
-                          if (o.teams) tr('optPartners'),
-                          if (!o.requireCapture) tr('optFreeEntry'),
-                          if (!o.captureBonus) tr('optNoBonus'),
-                        ].join(' · '),
-                      ),
+                        for (var k = 0; k < o.teamSize; k++)
+                          _PlayerRow(
+                            controller: c,
+                            index: k * o.teams + t,
+                            color: seatColors[seats[t]],
+                            showDot: o.teamSize == 1,
+                            first: t == 0 && k == 0 && o.teamSize == 1,
+                          ),
+                      ],
                     ],
                   ),
                 ),
@@ -118,12 +107,14 @@ class RoomScreen extends StatelessWidget {
                 if (host)
                   FilledButton(
                     style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(68)),
-                    onPressed: enough ? c.startGame : null,
+                    onPressed: enough && equal ? c.startGame : null,
                     child: Text(tr('startTheGame')),
                   ),
                 const SizedBox(height: 10),
                 Text(
-                  host ? (enough ? tr('everyoneHere') : tr('waitMore')) : tr('waitHost', [_hostName(c)]),
+                  host
+                      ? (!enough ? tr('waitMore') : (equal ? tr('everyoneHere') : tr('teamsUnequal')))
+                      : tr('waitHost', [_hostName(c)]),
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 18, height: 1.3),
                 ),
@@ -142,5 +133,51 @@ class RoomScreen extends StatelessWidget {
       if (p.id == c.room?.hostId) return p.name;
     }
     return tr('host');
+  }
+}
+
+/// One place in the waiting room: the player who took it, or an empty line.
+class _PlayerRow extends StatelessWidget {
+  final GameController controller;
+  final int index; // position in joining order
+  final Color color;
+  final bool showDot;
+  final bool first;
+  const _PlayerRow({
+    required this.controller,
+    required this.index,
+    required this.color,
+    required this.showDot,
+    required this.first,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final r = controller.room!;
+    final p = index < r.players.length ? r.players[index] : null;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 52),
+      alignment: Alignment.centerLeft,
+      padding: EdgeInsets.only(left: showDot ? 0 : 30),
+      decoration: BoxDecoration(
+        border: first ? null : const Border(top: BorderSide(color: Bk.line)),
+      ),
+      child: p == null
+          ? Hint(tr('waitingPlayer'))
+          : Row(
+              children: [
+                if (showDot) ...[SeatDot(color, size: 20), const SizedBox(width: 12)],
+                Flexible(
+                  child: Text(
+                    p.name,
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (p.id == controller.you) ...[const SizedBox(width: 8), Tag(tr('you'))],
+                if (p.id == r.hostId) ...[const SizedBox(width: 8), Tag(tr('host'), gold: true)],
+              ],
+            ),
+    );
   }
 }

@@ -22,9 +22,7 @@ class BoardView extends StatelessWidget {
         final side = math.min(box.maxWidth, box.maxHeight);
         final u = side / boardSize;
         final geo = _Geometry(c.rotation, u);
-        final seat = c.mySeat;
-        final showMoves = c.isMyTurn && g.phase == 'move' && c.selectedValue != null && seat != null;
-        final moves = showMoves ? movesFor(g, seat, c.selectedValue!) : const <Move>[];
+        final chosen = c.selectedMove;
         final layout = _layoutPieces(g, geo);
         return Center(
           child: SizedBox(
@@ -43,16 +41,10 @@ class BoardView extends StatelessWidget {
                         painter: _BoardPainter(
                           geo: geo,
                           seats: g.seats,
-                          sources: {
-                            if (seat != null)
-                              for (final m in moves) cellOf(seat, m.from),
-                          },
+                          sources: c.movableCells,
                           selected: c.selectedFrom,
-                          targets: {
-                            if (seat != null && c.selectedFrom != null)
-                              for (final m in moves)
-                                if (cellOf(seat, m.from) == c.selectedFrom) m.cell: m.capture,
-                          },
+                          // Where the chosen move leads; red when it kills.
+                          targets: {if (chosen != null) chosen.cell: chosen.capture},
                         ),
                       ),
                     ),
@@ -171,6 +163,7 @@ _Layout _layoutPieces(GameState g, _Geometry geo) {
   for (final seat in g.seats) {
     final list = g.pieces[seat]!;
     for (var id = 0; id < list.length; id++) {
+      if (list[id] < 0) continue; // outside the board
       byCell.putIfAbsent(cellOf(seat, list[id]), () => {}).putIfAbsent(seat, () => []).add(id);
     }
   }

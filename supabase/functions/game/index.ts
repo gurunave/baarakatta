@@ -8,7 +8,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import {
-  createGame, doThrow, applyMove, undoMove, skipTurn, seatsFor, normalizeOptions, randomShells, GameError,
+  createGame, doThrow, applyMove, undoMove, skipTurn, leaveGame, seatOfPlayer, normalizeOptions, randomShells, GameError,
 } from './shared/rules.js';
 
 const AWAY_MS = 40_000;        // no heartbeat for this long = shown as away
@@ -91,11 +91,10 @@ async function tokenFor(token: unknown) {
   return data as { code: string; player_id: string } | null;
 }
 
+// Players are dealt round the teams in the order they joined.
 function startGame(room: Room) {
-  const seats = seatsFor(room.players.length);
-  room.players.forEach((p, i) => { p.seat = seats[i]; });
-  room.state = createGame(room.options, room.players.map((p) => ({ seat: p.seat, id: p.id, name: p.name })));
-  room.options = room.state.options;
+  room.state = createGame(room.options, room.players.map((p) => ({ id: p.id, name: p.name })));
+  room.players.forEach((p) => { p.seat = seatOfPlayer(room.state, p.id); });
   room.status = 'playing';
 }
 
@@ -103,7 +102,7 @@ function startGame(room: Room) {
 function housekeeping(room: Room) {
   const g = room.state;
   if (room.status !== 'playing' || !g || g.phase === 'over') return;
-  const current = room.players.find((p) => p.seat === g.turn);
+  const current = room.players.find((p) => p.id === g.thrower);
   if (current && now() - current.last_seen > AWAY_SKIP_MS) {
     skipTurn(g);
     current.last_seen = now() - AWAY_MS; // still away, but gets another window before the next skip
@@ -176,25 +175,24 @@ const handlers: Record<string, (ctx: Ctx) => Record<string, unknown> | void> = {
   start({ room, me }) {
     if (room.host_id !== me.id) throw new GameError('Only the host can start');
     if (room.status !== 'lobby') throw new GameError('Already started');
-    if (room.players.length < 2) throw new GameError('Need at least two players');
     startGame(room);
   },
 
   throw({ room, me }) {
     if (!room.state) throw new GameError('No game in progress');
-    doThrow(room.state, me.seat, randomShells(() => rand(2) / 2 + 0.25));
+    doThrow(room.state, me.id, randomShells(() => rand(2) / 2 + 0.25));
     afterGame(room);
   },
 
   move({ room, me, body }) {
     if (!room.state) throw new GameError('No game in progress');
-    applyMove(room.state, me.seat, Number(body.pieceId), Number(body.value));
+    applyMove(room.state, me.id, Number(body.pieceId), Number(body.value));
     afterGame(room);
   },
 
   undo({ room, me }) {
     if (!room.state) throw new GameError('No game in progress');
-    undoMove(room.state, me.seat);
+    undoMove(room.state, me.id);
   },
 
   rematch({ room, me }) {
@@ -204,7 +202,8 @@ const handlers: Record<string, (ctx: Ctx) => Record<string, unknown> | void> = {
     const t = now();
     room.players = room.players.filter((p) => t - p.last_seen < AWAY_MS);
     if (!room.players.some((p) => p.id === room.host_id)) room.host_id = room.players[0]?.id ?? null;
-    if (room.players.length < 2) {
+    // With teams no longer equal the game cannot restart: back to the waiting room.
+    if (room.players.length < room.options.teams || room.players.length % room.options.teams !== 0) {
       room.status = 'lobby';
       room.state = null;
       room.players.forEach((p) => { p.seat = null; });
@@ -217,21 +216,9 @@ const handlers: Record<string, (ctx: Ctx) => Record<string, unknown> | void> = {
     room.players = room.players.filter((p) => p.id !== me.id);
     if (room.host_id === me.id) room.host_id = room.players[0]?.id ?? null;
     const g = room.state;
-    if (g) g.undo = null; // a saved position would bring the leaver's pieces back
-    if (room.status === 'playing' && g && g.phase !== 'over') {
-      if (room.players.length === 1) {
-        const w = room.players[0];
-        g.winner = { team: w.seat, seats: [w.seat], names: [w.name], byDefault: true };
-        g.phase = 'over';
-        g.log.push({ seat: w.seat, text: 'wins — everyone else left', turnNo: g.turnNo });
-        room.status = 'over';
-      } else if (room.players.length > 1) {
-        g.log.push({ seat: me.seat, text: 'left the game', turnNo: g.turnNo });
-        g.seats = g.seats.filter((s: number) => s !== me.seat);
-        delete g.pieces[me.seat!];
-        delete g.captures[me.seat!];
-        if (g.turn === me.seat) skipTurn(g);
-      }
+    if (room.status === 'playing' && g) {
+      leaveGame(g, me.id);
+      afterGame(room);
     }
     return { left: true };
   },

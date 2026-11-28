@@ -1,10 +1,12 @@
 // Board geometry for Baarakatta (7x7). A Dart port of shared/board.js; the two
 // must stay in step because the server validates moves with the JS version.
 //
-// The board is three concentric rings plus the centre. A piece starts on its
-// home cell, laps the outer ring anticlockwise, returns home, steps in to the
-// middle ring and laps it clockwise, steps in to the inner ring and laps it
-// anticlockwise, then steps into the centre: 52 positions, index 51 = centre.
+// The board is three concentric rings plus the centre. A coin comes in on its
+// team's home cell and runs the outer ring anticlockwise until the cell just
+// before home. From there it steps diagonally onto the crossed corner of the
+// middle ring, runs that ring clockwise, steps straight in to the inner ring,
+// runs it clockwise and finally steps into the centre: 49 positions, index 0 =
+// home, index 48 = centre.
 //
 // Cells are (row, col) with row 0 at the top and col 0 at the left.
 
@@ -29,46 +31,28 @@ const int boardSize = 7;
 const int _last = boardSize - 1;
 const Cell centreCell = Cell(3, 3);
 
-const int finalIndex = 51; // route index of the centre
-const int outerLapEnd = 24; // back on home after the outer lap
-const int middleEntry = 25; // first cell of the middle ring
-const int innerEntry = 42; // first cell of the inner ring
+const int finalIndex = 48; // route index of the centre
+const int middleEntry = 24; // first cell of the middle ring
+const int innerEntry = 40; // first cell of the inner ring
 
 const List<String> seatNames = ['South', 'East', 'North', 'West'];
 const List<Color> seatColors = [Color(0xFFE63946), Color(0xFF1D6FD8), Color(0xFF2A9D5C), Color(0xFFF4A300)];
 
-// Cells of ring m (0 = outer, 1 = middle, 2 = inner) listed anticlockwise,
-// starting from the bottom-middle cell of that ring.
-List<Cell> _ringCells(int m) {
-  final lo = m;
-  final hi = _last - m;
-  final cells = <Cell>[];
-  for (var c = 3; c <= hi; c++) {
-    cells.add(Cell(hi, c));
-  }
-  for (var r = hi - 1; r >= lo; r--) {
-    cells.add(Cell(r, hi));
-  }
-  for (var c = hi - 1; c >= lo; c--) {
-    cells.add(Cell(lo, c));
-  }
-  for (var r = lo + 1; r <= hi; r++) {
-    cells.add(Cell(r, lo));
-  }
-  for (var c = lo + 1; c < 3; c++) {
-    cells.add(Cell(hi, c));
-  }
-  return cells;
-}
-
-List<Cell> _clockwise(List<Cell> cells) => [cells.first, ...cells.skip(1).toList().reversed];
-
-List<Cell> _seat0Route() {
-  final outer = _ringCells(0);
-  final middle = _clockwise(_ringCells(1));
-  final inner = _ringCells(2);
-  return [...outer, outer.first, ...middle, middle.first, ...inner, inner.first, centreCell];
-}
+// The route of the team sitting at the bottom, cell by cell.
+List<Cell> _seat0Route() => [
+  const Cell(6, 3), const Cell(6, 4), const Cell(6, 5), const Cell(6, 6), // home, then right along the bottom
+  for (var r = 5; r >= 0; r--) Cell(r, 6), // up the right side
+  for (var c = 5; c >= 0; c--) Cell(0, c), // left along the top
+  for (var r = 1; r <= 6; r++) Cell(r, 0), // down the left side
+  const Cell(6, 1), const Cell(6, 2), // back along the bottom, stopping before home
+  const Cell(5, 1), const Cell(4, 1), const Cell(3, 1), const Cell(2, 1), const Cell(1, 1), // diagonally in, then up
+  const Cell(1, 2), const Cell(1, 3), const Cell(1, 4), const Cell(1, 5),
+  const Cell(2, 5), const Cell(3, 5), const Cell(4, 5), const Cell(5, 5),
+  const Cell(5, 4), const Cell(5, 3), const Cell(5, 2),
+  const Cell(4, 2), const Cell(3, 2), const Cell(2, 2), const Cell(2, 3), // the inner ring
+  const Cell(2, 4), const Cell(3, 4), const Cell(4, 4), const Cell(4, 3),
+  centreCell,
+];
 
 // Rotates a cell 90 degrees anticlockwise on screen: bottom edge -> right edge.
 Cell _rotate(Cell cell, int times) {
@@ -88,7 +72,7 @@ Cell cellOf(int seat, int index) => routes[seat][index];
 
 Cell homeCell(int seat) => routes[seat][0];
 
-// The thirteen crossed cells. Pieces standing on them cannot be captured.
+// The thirteen crossed cells. Coins on them cannot be killed, and any number may share one.
 final Set<Cell> _safe = {
   const Cell(0, 3),
   const Cell(3, 0),

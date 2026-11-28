@@ -23,13 +23,10 @@ class _LobbyScreenState extends State<LobbyScreen> {
   late final _name = TextEditingController(text: widget.controller.savedName);
   final _nameFocus = FocusNode();
 
-  int _players = 2;
-  int _localPlayers = 2;
+  // Remembered between sheets, so the last choice is offered again.
+  int _teams = 2;
+  int _teamSize = 1;
   int _computers = 1;
-  int _pieces = 6;
-  bool _teams = false;
-  bool _requireCapture = true;
-  bool _captureBonus = true;
 
   GameController get c => widget.controller;
 
@@ -48,14 +45,6 @@ class _LobbyScreenState extends State<LobbyScreen> {
     _nameFocus.dispose();
     super.dispose();
   }
-
-  GameOptions _options(int players) => GameOptions(
-    maxPlayers: players,
-    pieces: _pieces,
-    teams: _teams && players == 4,
-    requireCapture: _requireCapture,
-    captureBonus: _captureBonus,
-  );
 
   String? _playerName() {
     final n = _name.text.trim();
@@ -84,41 +73,30 @@ class _LobbyScreenState extends State<LobbyScreen> {
   );
 
   // Shared by the online and local sheets. Changes are kept for next time.
-  List<Widget> _settings(StateSetter setSheet, int players) {
+  // Two or four teams, and how many players in each. Shared by the online and
+  // pass-and-play sheets.
+  List<Widget> _teamChoices(StateSetter setSheet) {
     void set(VoidCallback f) {
       setState(f);
       setSheet(() {});
     }
 
     return [
-      Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          tilePadding: EdgeInsets.zero,
-          childrenPadding: EdgeInsets.zero,
-          iconColor: Bk.gold2,
-          collapsedIconColor: Bk.gold2,
-          title: Text(tr('changeRules'), style: const TextStyle(fontSize: 18, color: Bk.text)),
-          subtitle: Hint(tr('usualRules')),
-          children: [
-            _OptRow(
-              label: tr('piecesEach'),
-              trailing: Segmented(values: const [4, 5, 6], value: _pieces, onChanged: (v) => set(() => _pieces = v)),
-            ),
-            if (players == 4) _CheckRow(label: tr('partners'), value: _teams, onChanged: (v) => set(() => _teams = v)),
-            _CheckRow(
-              label: tr('mustCapture'),
-              value: _requireCapture,
-              onChanged: (v) => set(() => _requireCapture = v),
-            ),
-            _CheckRow(
-              label: tr('extraThrowRule'),
-              value: _captureBonus,
-              onChanged: (v) => set(() => _captureBonus = v),
-            ),
-          ],
-        ),
+      _SheetTitle(tr('howManyTeams')),
+      Center(
+        child: Segmented(values: const [2, 4], value: _teams, onChanged: (v) => set(() => _teams = v)),
       ),
+      const SizedBox(height: 18),
+      Text(
+        tr('playersPerTeam'),
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+      ),
+      const SizedBox(height: 10),
+      Center(
+        child: Segmented(values: const [1, 2, 3, 4], value: _teamSize, onChanged: (v) => set(() => _teamSize = v)),
+      ),
+      const SizedBox(height: 18),
     ];
   }
 
@@ -129,24 +107,11 @@ class _LobbyScreenState extends State<LobbyScreen> {
       (context, setSheet) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SheetTitle(tr('howManyPlayers')),
-          Center(
-            child: Segmented(
-              values: const [2, 3, 4],
-              value: _players,
-              onChanged: (v) {
-                setState(() => _players = v);
-                setSheet(() {});
-              },
-            ),
-          ),
-          const SizedBox(height: 8),
-          ..._settings(setSheet, _players),
-          const SizedBox(height: 12),
+          ..._teamChoices(setSheet),
           FilledButton(
             onPressed: () {
               Navigator.pop(context);
-              c.createRoom(name, _options(_players));
+              c.createRoom(name, GameOptions(teams: _teams, teamSize: _teamSize));
             },
             child: Text(tr('createGame')),
           ),
@@ -203,7 +168,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
           _SheetTitle(tr('howManyComputers')),
           Center(
             child: Segmented(
-              values: const [1, 2, 3],
+              values: const [1, 3],
               value: _computers,
               onChanged: (v) {
                 setState(() => _computers = v);
@@ -211,13 +176,11 @@ class _LobbyScreenState extends State<LobbyScreen> {
               },
             ),
           ),
-          const SizedBox(height: 8),
-          ..._settings(setSheet, _computers + 1),
-          const SizedBox(height: 12),
+          const SizedBox(height: 18),
           FilledButton(
             onPressed: () {
               Navigator.pop(context);
-              c.startSolo(_computers, _options(_computers + 1));
+              c.startSolo(_computers);
             },
             child: Text(tr('startPlaying')),
           ),
@@ -231,24 +194,11 @@ class _LobbyScreenState extends State<LobbyScreen> {
       (context, setSheet) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SheetTitle(tr('howManyPlayers')),
-          Center(
-            child: Segmented(
-              values: const [2, 3, 4],
-              value: _localPlayers,
-              onChanged: (v) {
-                setState(() => _localPlayers = v);
-                setSheet(() {});
-              },
-            ),
-          ),
-          const SizedBox(height: 8),
-          ..._settings(setSheet, _localPlayers),
-          const SizedBox(height: 12),
+          ..._teamChoices(setSheet),
           FilledButton(
             onPressed: () {
               Navigator.pop(context);
-              c.startLocal(_localPlayers, _options(_localPlayers));
+              c.startLocal(GameOptions(teams: _teams, teamSize: _teamSize));
             },
             child: Text(tr('startPlaying')),
           ),
@@ -365,53 +315,6 @@ class _SheetTitle extends StatelessWidget {
       text,
       textAlign: TextAlign.center,
       style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
-    ),
-  );
-}
-
-class _OptRow extends StatelessWidget {
-  final String label;
-  final Widget trailing;
-  const _OptRow({required this.label, required this.trailing});
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
-    child: Row(
-      children: [
-        Expanded(child: Text(label, style: const TextStyle(fontSize: 18))),
-        const SizedBox(width: 12),
-        trailing,
-      ],
-    ),
-  );
-}
-
-class _CheckRow extends StatelessWidget {
-  final String label;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-  const _CheckRow({required this.label, required this.value, required this.onChanged});
-
-  @override
-  Widget build(BuildContext context) => MergeSemantics(
-    child: InkWell(
-      onTap: () => onChanged(!value),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 56),
-        decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: Bk.line)),
-        ),
-        child: Row(
-          children: [
-            Expanded(child: Text(label, style: const TextStyle(fontSize: 18, height: 1.3))),
-            Transform.scale(
-              scale: 1.3,
-              child: Checkbox(value: value, onChanged: (v) => onChanged(v ?? false)),
-            ),
-          ],
-        ),
-      ),
     ),
   );
 }

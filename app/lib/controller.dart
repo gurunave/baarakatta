@@ -76,6 +76,7 @@ class GameController extends ChangeNotifier implements TransportListener {
   GameState? game;
   int? selectedValue;
   Cell? selectedFrom;
+  bool selectedEnter = false; // bringing coins in is chosen, rather than a coin on the board
   bool throwing = false;
   int _lastMoveNo = 0;
   int _lastThrowNo = 0;
@@ -84,7 +85,7 @@ class GameController extends ChangeNotifier implements TransportListener {
   bool _undoOpen = false; // the Take back button is on offer
   Timer? _undoTimer;
   bool _wasMyTurn = false;
-  int? _lastTurnSpoken;
+  String? _lastThrowerSpoken;
 
   Stream<Toast> get toasts => _toasts.stream;
 
@@ -141,35 +142,75 @@ class GameController extends ChangeNotifier implements TransportListener {
   bool get isMyTurn {
     final g = game;
     if (g == null || g.phase == 'over') return false;
-    return passAndPlay || g.turn == mySeat;
+    return passAndPlay || g.thrower == you;
   }
 
-  /// The name to show for [seat]. Games on this device use stock names
-  /// ("Player 2", "Computer"), which follow the chosen language.
+  /// Whether the player to throw has thrown their own 1 yet.
+  bool get throwerHasStarted => game?.opened.contains(game?.thrower) ?? false;
+
+  /// The name to show for the team at [seat]: its player's name when it has
+  /// one player, otherwise "Team 2".
   String nameOf(int seat) {
     final g = game;
-    if (g == null) return '';
-    if (!local) return g.nameOf(seat);
-    final i = g.seats.indexOf(seat);
-    if (passAndPlay) return tr('playerName', [i + 1]);
-    if (seat == mySeat) return savedName.trim().isEmpty ? tr('youName') : savedName.trim();
-    return g.seats.length == 2 ? tr('computer') : tr('computerName', [i]);
+    final team = g?.teams[seat];
+    if (g == null || team == null) return '';
+    if (team.members.length == 1) return team.members.first.name;
+    return tr('teamN', [g.seats.indexOf(seat) + 1]);
   }
 
-  String get winnerNames => [for (final s in game?.winner?.seats ?? const <int>[]) nameOf(s)].join(tr('and'));
+  /// The name of the player whose throw it is.
+  String get throwerName => game?.throwerName ?? '';
+
+  String get winnerNames => (game?.winner?.names ?? const <String>[]).join(tr('and'));
 
   /// Quarter turns that put the local player's home at the bottom of the screen.
   int get rotation => passAndPlay ? 0 : (mySeat ?? 0);
 
-  /// Cells holding a piece that can use the selected throw.
-  Set<Cell> get movableCells {
+  /// Whether a coin can be moved now: in the move phase, or before throwing
+  /// again when a throw that earned another is still in hand.
+  bool get canMove {
+    final g = game;
+    return g != null && isMyTurn && (g.phase == 'move' || g.phase == 'throw') && g.pending.isNotEmpty;
+  }
+
+  /// The legal moves for the selected throw.
+  List<Move> get _moves {
     final g = game;
     final seat = mySeat;
     final value = selectedValue;
-    if (g == null || seat == null || value == null || !isMyTurn || g.phase != 'move') {
-      return const {};
+    if (g == null || seat == null || value == null || !canMove) return const [];
+    return movesFor(g, seat, value);
+  }
+
+  /// Cells holding a coin that can use the selected throw.
+  Set<Cell> get movableCells {
+    final seat = mySeat;
+    if (seat == null) return const {};
+    return {
+      for (final m in _moves)
+        if (!m.entering) cellOf(seat, m.from),
+    };
+  }
+
+  /// The move that brings coins in with the selected throw, if there is one.
+  Move? get enterMove {
+    for (final m in _moves) {
+      if (m.entering) return m;
     }
-    return {for (final m in movesFor(g, seat, value)) cellOf(seat, m.from)};
+    return null;
+  }
+
+  /// What the Move button would play: the coin tapped, or bringing coins in.
+  Move? get selectedMove {
+    final seat = mySeat;
+    if (seat == null) return null;
+    if (selectedEnter) return enterMove;
+    final from = selectedFrom;
+    if (from == null) return null;
+    for (final m in _moves) {
+      if (!m.entering && cellOf(seat, m.from) == from) return m;
+    }
+    return null;
   }
 
   /// Whether the Take back button should be showing.
@@ -177,7 +218,7 @@ class GameController extends ChangeNotifier implements TransportListener {
     final g = game;
     final u = g?.undo;
     if (g == null || u == null || !_undoOpen || g.phase == 'over') return false;
-    return passAndPlay || u.seat == mySeat;
+    return passAndPlay || u.by == you;
   }
 
   /// Identifies the move the Take back button belongs to, so its countdown restarts per move.
@@ -336,30 +377,28 @@ class GameController extends ChangeNotifier implements TransportListener {
     _ensureOnline().send({'t': 'join', 'name': name, 'code': code});
   }
 
-  /// Pass-and-play: [players] people share this device.
-  void startLocal(int players, GameOptions options) {
-    final seats = seatsFor(players);
+  /// Pass-and-play: everyone shares this device.
+  void startLocal(GameOptions options) {
     _startOnDevice(
       solo: false,
       options: options,
       players: [
-        for (var i = 0; i < seats.length; i++) SeatPlayer(seat: seats[i], id: 'p$i', name: tr('playerName', [i + 1])),
+        for (var i = 0; i < options.maxPlayers; i++) Member(id: 'p$i', name: tr('playerName', [i + 1])),
       ],
     );
   }
 
-  /// One person against [computers] computer players.
-  void startSolo(int computers, GameOptions options) {
-    final seats = seatsFor(computers + 1);
+  /// One person against [computers] computer players, each a team of one.
+  void startSolo(int computers) {
     final name = savedName.trim().isEmpty ? tr('youName') : savedName.trim();
     _startOnDevice(
       solo: true,
-      options: options,
-      bots: {...seats.skip(1)},
+      options: GameOptions(teams: computers + 1),
+      bots: {for (var i = 1; i <= computers; i++) 'p$i'},
       players: [
-        SeatPlayer(seat: seats.first, id: 'p0', name: name),
-        for (var i = 1; i < seats.length; i++)
-          SeatPlayer(seat: seats[i], id: 'p$i', name: computers == 1 ? tr('computer') : tr('computerName', [i])),
+        Member(id: 'p0', name: name),
+        for (var i = 1; i <= computers; i++)
+          Member(id: 'p$i', name: computers == 1 ? tr('computer') : tr('computerName', [i])),
       ],
     );
   }
@@ -367,8 +406,8 @@ class GameController extends ChangeNotifier implements TransportListener {
   void _startOnDevice({
     required bool solo,
     required GameOptions options,
-    required List<SeatPlayer> players,
-    Set<int> bots = const {},
+    required List<Member> players,
+    Set<String> bots = const {},
   }) {
     _transport?.close();
     local = true;
@@ -401,27 +440,32 @@ class GameController extends ChangeNotifier implements TransportListener {
   void selectValue(int value) {
     selectedValue = value;
     selectedFrom = null;
+    selectedEnter = false;
     _ensureSelection();
     sound.play('tap');
     notifyListeners();
   }
 
-  /// Moves the selected piece. The big Move button calls this.
-  void confirmMove() {
-    final g = game;
-    final seat = mySeat;
-    final value = selectedValue;
-    final from = selectedFrom;
-    if (g == null || seat == null || value == null || from == null || !isMyTurn || g.phase != 'move') {
-      return;
-    }
-    final candidates = [
-      for (final m in movesFor(g, seat, value))
-        if (cellOf(seat, m.from) == from) m,
-    ];
-    if (candidates.isEmpty) return;
+  /// Chooses bringing coins in, rather than a coin on the board.
+  void selectEnter() {
+    if (enterMove == null) return;
+    selectedEnter = true;
     selectedFrom = null;
-    _transport?.send({'t': 'move', 'pieceId': candidates.first.pieceId, 'value': value});
+    sound.play('tap');
+    notifyListeners();
+  }
+
+  /// Plays the selected move. The big Move button calls this.
+  void confirmMove() {
+    final m = selectedMove;
+    if (m == null) return;
+    _play(m);
+  }
+
+  void _play(Move m) {
+    selectedFrom = null;
+    selectedEnter = false;
+    _transport?.send({'t': 'move', 'pieceId': m.pieceId, 'value': m.value});
     notifyListeners();
   }
 
@@ -434,31 +478,19 @@ class GameController extends ChangeNotifier implements TransportListener {
   }
 
   void tapCell(Cell cell) {
-    final g = game;
     final seat = mySeat;
-    final value = selectedValue;
-    if (g == null || seat == null || value == null || !isMyTurn || g.phase != 'move') {
-      return;
+    final moves = _moves;
+    if (seat == null || moves.isEmpty) return;
+    final chosen = selectedMove;
+    // Tapping the square the selected move leads to plays it.
+    if (chosen != null && chosen.cell == cell && !(chosen.entering && movableCells.contains(cell))) {
+      return _play(chosen);
     }
-    final moves = movesFor(g, seat, value);
-    final from = selectedFrom;
-    if (from != null) {
-      final candidates = [
-        for (final m in moves)
-          if (cellOf(seat, m.from) == from && m.cell == cell) m,
-      ];
-      if (candidates.isNotEmpty) {
-        final m = candidates.firstWhere((x) => x.capture, orElse: () => candidates.first);
-        selectedFrom = null;
-        _transport?.send({'t': 'move', 'pieceId': m.pieceId, 'value': value});
-        notifyListeners();
-        return;
-      }
-    }
-    // Tapping a piece that can move selects it; anything else changes nothing,
+    // Tapping a coin that can move selects it; anything else changes nothing,
     // so a stray tap never loses the selection.
-    if (moves.any((m) => cellOf(seat, m.from) == cell) && from != cell) {
+    if (movableCells.contains(cell) && selectedFrom != cell) {
       selectedFrom = cell;
+      selectedEnter = false;
       sound.play('tap');
       notifyListeners();
     }
@@ -467,22 +499,30 @@ class GameController extends ChangeNotifier implements TransportListener {
   void _ensureSelection() {
     final g = game;
     final seat = mySeat;
-    if (g == null || seat == null || !isMyTurn || g.phase != 'move') {
+    if (g == null || seat == null || !canMove) {
       selectedValue = null;
       selectedFrom = null;
+      selectedEnter = false;
       return;
     }
     final usable = usableValues(g, seat);
     if (!usable.contains(selectedValue)) {
       selectedValue = usable.isEmpty ? null : usable.first;
       selectedFrom = null;
+      selectedEnter = false;
     }
-    final value = selectedValue;
-    if (value == null) return;
-    final sources = {for (final m in movesFor(g, seat, value)) cellOf(seat, m.from)};
-    if (!sources.contains(selectedFrom)) selectedFrom = null;
-    // With only one piece able to move there is nothing to choose.
-    if (selectedFrom == null && sources.length == 1) selectedFrom = sources.first;
+    final cells = movableCells;
+    final enter = enterMove;
+    if (!cells.contains(selectedFrom)) selectedFrom = null;
+    if (enter == null) selectedEnter = false;
+    // With only one thing that can be done there is nothing to choose.
+    if (selectedFrom == null && !selectedEnter) {
+      if (cells.isEmpty && enter != null) {
+        selectedEnter = true;
+      } else if (cells.length == 1 && enter == null) {
+        selectedFrom = cells.first;
+      }
+    }
   }
 
   void _resetTracking() {
@@ -493,7 +533,7 @@ class GameController extends ChangeNotifier implements TransportListener {
     _undoOpen = false;
     _undoTimer?.cancel();
     _wasMyTurn = false;
-    _lastTurnSpoken = null;
+    _lastThrowerSpoken = null;
   }
 
   void _toLobby() {
@@ -506,6 +546,7 @@ class GameController extends ChangeNotifier implements TransportListener {
     you = null;
     selectedValue = null;
     selectedFrom = null;
+    selectedEnter = false;
     throwing = false;
     busy = false;
     _resetTracking();
@@ -573,8 +614,12 @@ class GameController extends ChangeNotifier implements TransportListener {
       _lastThrowNo = t.n;
       if (prev != null) {
         sound.play('throw');
+        final who = game.nameOfMember(t.by) ?? nameOf(t.seat);
+        final mine = !passAndPlay && t.by == you;
         // Everyone's throws are read out except your own, which you just watched.
-        if (passAndPlay || t.seat != mySeat) _say(tr('sayThrew', [nameOf(t.seat), t.value]));
+        if (!mine) _say(tr('sayThrew', [who, t.value]));
+        final last = game.log.isEmpty ? '' : game.log.last.text;
+        if (last.contains('three times')) toast(tr('turnCancelled', [who, t.value]), bad: true);
       }
     }
     if (t == null) _lastThrowNo = 0;
@@ -585,8 +630,8 @@ class GameController extends ChangeNotifier implements TransportListener {
     if (moved && prev != null) _announceMove(game, m);
 
     if (game.undoNo > _lastUndoNo && prev != null) {
-      final who = prev.undo?.seat;
-      if (who != null && who != mySeat) toast(tr('tookBack', [nameOf(who)]));
+      final who = prev.undo?.by;
+      if (who != null && (passAndPlay || who != you)) toast(tr('tookBack', [game.nameOfMember(who) ?? '']));
       sound.play('tap');
     }
     _lastUndoNo = game.undoNo;
@@ -630,10 +675,10 @@ class GameController extends ChangeNotifier implements TransportListener {
       return;
     }
     if (passAndPlay) {
-      if (prev != null && game.turn != _lastTurnSpoken && game.phase == 'throw' && game.pending.isEmpty) {
-        _say(tr('sayNameTurn', [nameOf(game.turn)]));
+      if (prev != null && game.thrower != _lastThrowerSpoken && game.phase == 'throw' && game.pending.isEmpty) {
+        _say(tr('sayNameTurn', [game.throwerName]));
       }
-      _lastTurnSpoken = game.turn;
+      _lastThrowerSpoken = game.thrower;
       return;
     }
     final mine = isMyTurn;
@@ -652,7 +697,7 @@ class GameController extends ChangeNotifier implements TransportListener {
     }
     sound.play('capture');
     HapticFeedback.heavyImpact();
-    final who = nameOf(m.seat);
+    final who = game.nameOfMember(m.by) ?? nameOf(m.seat);
     if (passAndPlay) {
       toast(tr('capturedOther', [who]));
     } else if (m.captured.any((c) => c.seat == mySeat)) {

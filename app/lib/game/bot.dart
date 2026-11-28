@@ -4,14 +4,14 @@
 import 'board.dart';
 import 'rules.dart';
 
-/// Whether an opponent of [seat] could land on [cell] with a single throw.
+/// Whether another team could land on [cell] with a single throw.
 bool _threatened(GameState g, int seat, Cell cell) {
   if (isSafe(cell.r, cell.c)) return false;
   for (final other in g.seats) {
-    if (sameSide(g, other, seat)) continue;
-    final mayEnter = !g.options.requireCapture || sideCaptures(g, other) > 0;
+    if (other == seat) continue;
+    final mayEnter = (g.captures[other] ?? 0) > 0;
     for (final index in g.pieces[other]!) {
-      if (index == finalIndex) continue;
+      if (index < 0 || index == finalIndex) continue;
       for (final step in const [1, 2, 3, 4, 5, 6, 12]) {
         final to = index + step;
         if (to >= finalIndex) break;
@@ -24,35 +24,41 @@ bool _threatened(GameState g, int seat, Cell cell) {
 }
 
 double _score(GameState g, int seat, Move m) {
+  // More coins on the board means more choices later.
+  if (m.entering) return 60.0 + 25 * m.enters.length;
   var score = m.to.toDouble(); // getting further round is always worth a little
   if (m.to == finalIndex) score += 1000;
   if (m.capture) {
-    // Sending home a piece that had travelled far hurts the opponent more.
+    // Sending out a coin that had travelled far hurts the other team more.
     score += 400 + m.captures.fold<int>(0, (n, o) => n + o.index) * 4;
   }
-  final fromCell = cellOf(seat, m.from);
-  final wasThreatened = m.from > 0 && _threatened(g, seat, fromCell);
-  final willBeThreatened = !m.capture && _threatened(g, seat, m.cell);
-  // What is at stake is the distance the piece would have to walk again.
+  final wasThreatened = m.from > 0 && _threatened(g, seat, cellOf(seat, m.from));
+  final willBeThreatened = !m.capture && m.to != finalIndex && _threatened(g, seat, m.cell);
+  // What is at stake is the distance the coin would have to walk again.
   if (wasThreatened) score += 20 + m.from * 2;
   if (willBeThreatened) score -= 20 + m.to * 2;
   if (isSafe(m.cell.r, m.cell.c)) score += 25;
-  if (m.from == 0) score += 12; // bring pieces into play
   return score;
 }
 
-/// The throw value and move the computer would play, or null if it cannot move.
-(int, Move)? chooseBotMove(GameState g, int seat) {
-  (int, Move)? best;
+/// The move the computer would play now, or null if it has none.
+Move? chooseBotMove(GameState g, int seat) {
+  Move? best;
   var bestScore = double.negativeInfinity;
-  for (final value in usableValues(g, seat).toSet()) {
-    for (final m in movesFor(g, seat, value)) {
-      final s = _score(g, seat, m);
-      if (s > bestScore) {
-        bestScore = s;
-        best = (value, m);
-      }
+  for (final m in legalMoves(g, seat)) {
+    final s = _score(g, seat, m);
+    if (s > bestScore) {
+      bestScore = s;
+      best = m;
     }
   }
   return best;
+}
+
+/// Whether the computer should throw now rather than move. It throws whenever
+/// a throw is owed, except that it plays a coin first when a third equal throw
+/// would cancel the turn.
+bool botShouldThrow(GameState g, int seat) {
+  if (g.phase != 'throw') return false;
+  return !(g.runCount == 2 && legalMoves(g, seat).isNotEmpty);
 }

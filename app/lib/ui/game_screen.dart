@@ -113,17 +113,30 @@ class _PlayerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final g = c.game!;
-    RoomPlayer? p;
-    for (final x in c.room?.players ?? const <RoomPlayer>[]) {
-      if (x.seat == seat) p = x;
-    }
-    final away = p != null && !p.connected;
+    final team = g.teams[seat]!;
+    final roomPlayers = c.room?.players ?? const <RoomPlayer>[];
+    bool connected(String id) => roomPlayers.every((p) => p.id != id || p.connected);
+    final away = team.members.every((m) => !connected(m.id));
     final turn = g.turn == seat && g.phase != 'over';
-    final me = !c.passAndPlay && seat == c.mySeat;
+    final mine = !c.passAndPlay && seat == c.mySeat;
+    final voice = c.voice;
     final inVoice =
-        p != null &&
         c.voiceStatus == VoiceStatus.on &&
-        (me ? !(c.voice?.muted ?? true) : (c.voice?.connectedPeers.contains(p.id) ?? false));
+        team.members.any(
+          (m) => m.id == c.you ? !(voice?.muted ?? true) : (voice?.connectedPeers.contains(m.id) ?? false),
+        );
+    final name = c.nameOf(seat);
+    final outside = outsideCount(g, seat);
+    final String detail;
+    if (away) {
+      detail = tr('away');
+    } else if (turn && team.members.length > 1) {
+      // In a team of several, say whose throw it is.
+      detail = tr('throwsNow', [g.throwerName]);
+    } else {
+      final home = finishedCount(g, seat);
+      detail = outside > 0 ? tr('coinsLine', [home, outside]) : tr('homeLine', [home, coinCount]);
+    }
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -146,7 +159,7 @@ class _PlayerCard extends StatelessWidget {
                     children: [
                       Flexible(
                         child: Text(
-                          me && c.nameOf(seat) != tr('youName') ? tr('nameYou', [c.nameOf(seat)]) : c.nameOf(seat),
+                          mine && name != tr('youName') ? tr('nameYou', [name]) : name,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
                         ),
@@ -155,7 +168,7 @@ class _PlayerCard extends StatelessWidget {
                     ],
                   ),
                   Text(
-                    away ? tr('away') : tr('homeCount', [finishedCount(g, seat), g.options.pieces]),
+                    detail,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(color: Bk.muted, fontSize: 15),
                   ),
@@ -169,25 +182,36 @@ class _PlayerCard extends StatelessWidget {
   }
 }
 
-/// What to do now, in one sentence, and the one button that does it.
+/// What to do now, in one sentence, and the button that does it.
 class _Panel extends StatelessWidget {
   final GameController c;
   const _Panel(this.c);
 
   String _instruction(GameState g) {
-    final my = c.isMyTurn;
-    final name = c.nameOf(g.turn);
+    final name = g.throwerName;
     // On a shared device, say whose turn it is before saying what to do.
     String say(String text) => c.passAndPlay ? tr('nameSays', [name, text]) : text;
     if (g.phase == 'over') return tr('won', [c.winnerNames]);
-    if (!my) return g.phase == 'throw' ? tr('waitThrowing', [name]) : tr('waitMoving', [name]);
+    if (!c.isMyTurn) return g.phase == 'throw' ? tr('waitThrowing', [name]) : tr('waitMoving', [name]);
+    final canPlay = c.canMove && c.selectedValue != null;
     if (g.phase == 'throw') {
-      if (g.pending.isNotEmpty) return say(tr('anotherThrow'));
+      if (canPlay) return say(tr('throwOrMove'));
+      if (!c.throwerHasStarted) return say(tr('needOne'));
+      if (g.lastThrow?.turnNo == g.turnNo) return say(tr('anotherThrow'));
       return c.passAndPlay ? tr('nameTurn', [name]) : tr('yourTurn');
     }
-    if (c.selectedFrom == null) return say(tr('tapPiece'));
-    if (c.movableCells.length == 1) return say(tr('pressMove'));
-    return say(tr('pressMoveOr'));
+    if (c.selectedMove == null) return say(tr('tapPiece'));
+    final choices = c.movableCells.length + (c.enterMove == null ? 0 : 1);
+    return say(choices == 1 ? tr('pressButton') : tr('pressOrTap'));
+  }
+
+  String _moveLabel(Move? m, int? value) {
+    if (m == null) return value == 1 ? tr('moveOne') : tr('moveSteps', [value ?? '']);
+    return switch (m.kind) {
+      MoveKind.enter => tr('bringOne'),
+      MoveKind.enterAll => tr('bringAll'),
+      MoveKind.move => m.value == 1 ? tr('moveOne') : tr('moveSteps', [m.value]),
+    };
   }
 
   @override
@@ -199,6 +223,11 @@ class _Panel extends StatelessWidget {
     final usable = (my && seat != null) ? usableValues(g, seat) : g.pending;
     final showValue = lt != null && lt.turnNo == g.turnNo;
     final value = c.selectedValue;
+    final canThrow = my && g.phase == 'throw';
+    final canPlay = c.canMove && value != null;
+    final selected = c.selectedMove;
+    final enter = c.enterMove;
+    const big = TextStyle(fontSize: 26, fontWeight: FontWeight.w800);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -225,25 +254,29 @@ class _Panel extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            _Shells(faces: lt?.shells ?? const [1, 0, 1, 1, 0, 1], throwNo: lt?.n ?? 0),
-            if (showValue) ...[
-              const SizedBox(width: 16),
-              Semantics(
-                label: tr('thrown', [lt.value]),
-                excludeSemantics: true,
-                child: Text(
-                  '${lt.value}',
-                  style: const TextStyle(fontSize: 46, fontWeight: FontWeight.w800, color: Bk.gold2, height: 1),
+        // Scaled down on a narrow phone rather than running off the edge.
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _Shells(faces: lt?.shells ?? const [1, 0, 1, 1, 0, 1], throwNo: lt?.n ?? 0),
+              if (showValue) ...[
+                const SizedBox(width: 16),
+                Semantics(
+                  label: tr('thrown', [lt.value]),
+                  excludeSemantics: true,
+                  child: Text(
+                    '${lt.value}',
+                    style: const TextStyle(fontSize: 46, fontWeight: FontWeight.w800, color: Bk.gold2, height: 1),
+                  ),
                 ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
-        // More than one throw to use: let the player pick which.
-        if (g.phase == 'move' && g.pending.length > 1) ...[
+        // More than one throw in hand: let the player pick which to use.
+        if (g.pending.length > 1 && g.phase != 'over') ...[
           const SizedBox(height: 12),
           Text(
             my ? tr('chooseThrow') : tr('throwsToUse'),
@@ -266,29 +299,43 @@ class _Panel extends StatelessWidget {
             ],
           ),
         ],
-        if (my && g.phase == 'throw') ...[
+        if (canThrow) ...[
           const SizedBox(height: 14),
           FilledButton(
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(76),
-              textStyle: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
-            ),
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(76), textStyle: big),
             onPressed: c.throwing ? null : c.throwShells,
-            child: FittedBox(child: Text(tr('throw'))),
+            child: FittedBox(child: Text(canPlay ? tr('throwAgain') : tr('throw'))),
           ),
         ],
-        if (my && g.phase == 'move') ...[
-          const SizedBox(height: 14),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(76),
-              textStyle: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
+        if (canPlay) ...[
+          const SizedBox(height: 12),
+          // While a throw is still owed, moving is the second choice.
+          if (canThrow)
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(64),
+                side: const BorderSide(color: Bk.gold2, width: 2),
+                textStyle: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+              ),
+              onPressed: selected == null ? null : c.confirmMove,
+              child: FittedBox(child: Text(_moveLabel(selected, value))),
+            )
+          else
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(76), textStyle: big),
+              onPressed: selected == null ? null : c.confirmMove,
+              child: FittedBox(child: Text(_moveLabel(selected, value))),
             ),
-            onPressed: c.selectedFrom == null ? null : c.confirmMove,
-            child: FittedBox(
-              child: Text(value == null ? tr('move') : (value == 1 ? tr('moveOne') : tr('moveSteps', [value]))),
+          // Coins on the board are chosen by tapping them; coins outside have no
+          // square to tap, so bringing them in gets a button of its own.
+          if (enter != null && !c.selectedEnter) ...[
+            const SizedBox(height: 10),
+            TextButton.icon(
+              onPressed: c.selectEnter,
+              icon: const Icon(Icons.login, color: Bk.gold2),
+              label: FittedBox(child: Text(_moveLabel(enter, value))),
             ),
-          ),
+          ],
         ],
         if (c.canTakeBack) ...[const SizedBox(height: 12), _TakeBack(c)],
         const SizedBox(height: 14),
@@ -302,7 +349,7 @@ class _Panel extends StatelessWidget {
                 children: [
                   if (e.seat != null)
                     TextSpan(
-                      text: '${c.nameOf(e.seat!)} ',
+                      text: '${e.by ?? c.nameOf(e.seat!)} ',
                       style: TextStyle(color: seatColors[e.seat!], fontWeight: FontWeight.w700),
                     ),
                   TextSpan(text: localizeLog(e.text)),

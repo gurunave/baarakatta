@@ -29,10 +29,13 @@ void main() {
       'Game started',
       'threw 4',
       'threw 12 — throws again!',
+      'threw 6 — needs a 1 to start',
+      'threw 5 three times — turn cancelled',
       'moved 3',
-      'captured a piece of Ravi',
-      'captured 2 pieces of Ravi & Sita',
-      'brought a piece home (2/6)',
+      'killed a coin',
+      'brought a coin in',
+      'brought 4 coins in',
+      'brought a coin home (2/6)',
       'cannot use 3, 4',
       'earns an extra throw',
       'wins the game!',
@@ -49,7 +52,7 @@ void main() {
     }
     currentLang = Lang.te;
     expect(localizeLog('threw 4'), 'కి 4 పడింది');
-    expect(localizeLog('captured a piece of Ravi'), 'Ravi పావును చంపారు');
+    expect(localizeLog('brought 4 coins in'), '4 పావులను లోపలికి తెచ్చారు');
     currentLang = Lang.en;
     expect(localizeLog('threw 4'), 'threw 4');
   });

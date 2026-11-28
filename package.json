@@ -1,21 +1,13 @@
 {
   "name": "baarakatta",
-  "version": "0.1.0",
-  "description": "Baarakatta \u2014 the 7x7 cowrie-shell race game, playable online on mobile",
+  "version": "1.1.0",
+  "description": "Baarakatta \u2014 the 7x7 cowrie-shell race game: shared rules and their tests",
   "type": "module",
-  "main": "server/index.js",
   "scripts": {
-    "start": "node server/index.js",
-    "dev": "node --watch server/index.js",
-    "test": "node --test test/*.test.js",
-    "build:static": "node scripts/build-static.mjs"
+    "test": "node --test test/*.test.js"
   },
   "engines": {
     "node": ">=20"
   },
-  "license": "MIT",
-  "dependencies": {
-    "express": "^4.21.2",
-    "ws": "^8.18.0"
-  }
+  "license": "MIT"
 }
