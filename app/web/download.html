@@ -45,7 +45,24 @@
 
   <div id="latest"><p class="note">Looking for the newest version…</p></div>
 
-  <h2>Installing on an Android phone</h2>
+  <section id="iphone">
+    <h2>iPhone and iPad</h2>
+    <p class="note">There is nothing to download. The game is added to the home screen from Safari and then opens like any other app.</p>
+    <ol>
+      <li>Open <b>this page in Safari</b> (not Chrome or WhatsApp's own browser).</li>
+      <li>Press the button below to open the game.</li>
+      <li>Press the <b>Share</b> button (the square with an arrow pointing up).</li>
+      <li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+      <li>Open <b>Baarakatta</b> from the home screen.</li>
+    </ol>
+    <a class="get" id="iphone-open" href="./">
+      <span class="icon" aria-hidden="true">📲</span>
+      <div><b>Open the game</b><span>Then Share → Add to Home Screen</span></div>
+    </a>
+    <p class="note">It updates by itself. When it asks to use the microphone, allow it so you can talk to the other players.</p>
+  </section>
+
+  <h2 id="android-steps">Installing on an Android phone</h2>
   <ol>
     <li>Press the Android button above and wait for the download to finish.</li>
     <li>Open the downloaded file. If the phone asks, allow installing from this source.</li>
@@ -76,6 +93,14 @@
   };
   const day = (iso) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 
+  // On an iPhone or iPad the home-screen steps are what matters, so they go first.
+  const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (isApple) {
+    const section = document.getElementById('iphone');
+    document.getElementById('latest').before(section);
+    document.getElementById('iphone-open').classList.add('main');
+  }
+
   fetch(MANIFEST, { cache: 'no-store' })
     .then((r) => (r.ok ? r.json() : { builds: [] }))
     .then(({ builds = [] }) => {
@@ -90,7 +115,7 @@
       KINDS.forEach(([kind, icon, name, hint], i) => {
         const url = newest.files[kind];
         if (!url) return;
-        latest.append(el('a', { className: i === 0 ? 'get main' : 'get', href: url }, [
+        latest.append(el('a', { className: i === 0 && !isApple ? 'get main' : 'get', href: url }, [
           el('span', { className: 'icon', textContent: icon, ariaHidden: 'true' }),
           el('div', {}, [el('b', { textContent: `Get it for ${name}` }), el('span', { textContent: hint })]),
         ]));

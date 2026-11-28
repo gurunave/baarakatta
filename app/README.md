@@ -34,7 +34,10 @@ Flutter 3.50 or newer. The GitHub workflow `.github/workflows/app.yml` runs the
 tests and builds Android, Windows, Linux and web on every push that touches
 `app/`; the builds are attached to the run as artifacts.
 
-iOS and macOS need a Mac with Xcode and an Apple signing identity.
+A native iOS or macOS build needs a Mac with Xcode and a paid Apple Developer
+account, and iPhones cannot install an app from a file the way Android can.
+Until that exists, iPhone and iPad users add the website to their home screen
+from Safari; `web/download.html` walks them through it.
 
 ## Releasing a new version
 
